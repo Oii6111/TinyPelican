@@ -14,16 +14,6 @@ export function renderDashboard(data, ctx, onImport) {
   const relationships = data.relationships || [];
   const schedules = data.schedules || [];
   const first = data.primary || relationships[0] || null;
-  let selected = first?.id || '';
-  const question = el('textarea', { class: 'romance-quick-input', rows: 3, placeholder: '粘贴对方刚发来的消息，或直接写下你想问的问题…', 'aria-label': '极速咨询内容' });
-  const contact = el('select', { class: 'select romance-quick-contact', 'aria-label': '选择咨询对象' }, ...relationships.map(item => el('option', { value: item.id, text: item.label || item.contactName, selected: item.id === selected })));
-  const quickNotice = el('span', { class: 'romance-quick-hint', text: relationships.length ? '选择对象后，教练会自动带上这段关系的画像和聊天背景。' : '先导入聊天或建立关系，再开始极速咨询。' });
-  const goQuick = () => {
-    const text = question.value.trim();
-    if (!text || !selected) { quickNotice.textContent = !selected ? '请先选择一位联系人。' : '先粘贴消息或写下问题。'; question.focus(); return; }
-    ctx.navigate('romance-coach', { relationshipId: selected, type: 'reply', draft: text });
-  };
-  contact.onchange = event => { selected = event.target.value; };
   const openBoard = item => ctx.navigate('romance-relationships', { contactName: item.contactName });
   const coach = (item, type) => item ? ctx.navigate('romance-coach', { relationshipId: item.id, type }) : ctx.navigate('romance-relationships');
   const relationshipCard = item => {
@@ -40,7 +30,9 @@ export function renderDashboard(data, ctx, onImport) {
   const guide = today ? `今天 ${formatDate(today.startAt, { hour: '2-digit', minute: '2-digit' })} 有安排：${today.title || '关系日程'}` : data.todaySuggestion || '留一点时间，认真听听彼此的感受。';
   return el('div', { class: 'romance-dashboard romance-global-dashboard' },
     el('header', { class: 'romance-dash-header' }, el('div', {}, el('span', { class: 'romance-kicker', text: '小鹈鹕 · 全局驾驶舱' }), el('h1', { text: '今天，先处理最重要的一次沟通' }), el('p', { text: '从一条消息开始，快速获得建议；需要深入了解时，再进入关系看板。' })), el('span', { class: 'romance-dash-date', text: formatDate(Date.now(), { month: 'long', day: 'numeric', weekday: 'long' }) })),
-    el('section', { class: 'romance-quick-action', 'aria-label': '极速咨询' }, el('div', { class: 'romance-quick-copy' }, el('span', { class: 'romance-card-label', text: '极速入口' }), el('h2', { text: '今天，想聊点什么？' }), el('p', { text: '刚收到消息，不知道怎么回？粘贴原话，选择对象，直接进入带背景的 AI 教练。' })), el('div', { class: 'romance-quick-form' }, el('div', { class: 'romance-quick-row' }, contact, el('button', { class: 'btn btn-primary', text: '开始咨询 →', onclick: goQuick, disabled: !relationships.length })), question, quickNotice)),
+    el('section', { class: 'romance-quick-action', 'aria-label': '微信自动导入' },
+      el('div', { class: 'romance-quick-copy' }, el('span', { class: 'romance-card-label', text: '极速入口' }), el('h2', { text: '今天，想聊点什么？' }), el('p', { text: '刚收到消息，不知道怎么回？去微信多选并复制聊天消息，小鹈鹕会自动识别并导入，无需在这里粘贴。' })),
+      el('div', { class: 'romance-quick-form' }, el('div', { class: 'romance-capture-flow' }, el('span', { class: 'romance-capture-step', text: '1' }), el('strong', { text: '去微信复制' }), el('span', { text: '→' }), el('span', { class: 'romance-capture-step', text: '2' }), el('strong', { text: '自动导入' }), el('span', { text: '→' }), el('span', { class: 'romance-capture-step', text: '3' }), el('strong', { text: '进入关系看板咨询' })), el('div', { class: 'romance-quick-actions' }, el('button', { class: 'btn btn-primary', text: '开始监听微信剪贴板', onclick: onImport }), el('button', { class: 'btn btn-ghost', text: relationships.length ? '选择关系并咨询' : '先建立关系', onclick: () => ctx.navigate('romance-relationships') })))),
     el('section', { class: 'romance-global-section', 'aria-label': '全部关系' }, el('div', { class: 'romance-dash-section-head' }, el('div', {}, el('h2', { text: '全部关系' }), el('p', { class: 'romance-section-note', text: relationships.length ? '从全局了解每段关系，再进入具体看板。' : '导入聊天后，这里会显示你的关系卡片。' })), el('button', { class: 'btn btn-ghost btn-sm', text: '管理关系', onclick: () => ctx.navigate('romance-relationships') })), relationships.length ? el('div', { class: 'romance-global-grid' }, ...relationships.map(relationshipCard)) : el('div', { class: 'romance-global-empty' }, el('p', { text: '还没有关系档案。' }), el('button', { class: 'btn btn-primary', text: '导入聊天并开始', onclick: onImport }))),
     el('div', { class: 'romance-global-lower' },
       el('section', { class: 'romance-dash-panel romance-guide-panel' },
