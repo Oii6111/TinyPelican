@@ -50,7 +50,7 @@ export function mount(container, ctx) {
   }
 
   function renderTabs() {
-    tabs.replaceChildren(...[['overview', '关系看板'], ['profile', '查看画像'], ['history', '历史聊天']].map(([id, label]) =>
+    tabs.replaceChildren(...[['overview', '看板'], ['profile', '画像'], ['history', '聊天记录']].map(([id, label]) =>
       el('button', { class: 'relationship-tab' + (tab === id ? ' active' : ''), 'aria-current': tab === id ? 'page' : null, text: label, onclick: () => { tab = id; renderDetail(); } })));
   }
 

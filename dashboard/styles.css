@@ -87,6 +87,8 @@ body {
 .brand-copy strong { font-size: 21px; letter-spacing: .02em; color: #24251f; }
 .brand-copy span { color: #898a80; font-size: 13px; margin-top: 4px; }
 .nav { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 8px; }
+.nav-group-label { flex-shrink: 0; margin: 14px 12px 2px; color: var(--text-3); font-size: 11px; font-weight: 750; letter-spacing: .08em; }
+.nav-group-label:first-child { margin-top: 2px; }
 .nav-icon { width: 25px; height: 25px; flex: 0 0 25px; display: inline-flex; align-items: center; justify-content: center; color: #4a4d50; }
 .nav-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }

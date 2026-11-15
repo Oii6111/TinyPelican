@@ -25,10 +25,10 @@ let settingsOpen = false;
 
 const ctx = { navigate: (id, params) => id === 'settings' ? openSettings(params) : show(id, params), closeSettings };
 const routes = [
-  { id: 'romance-home', label: '首页', icon: 'heart', mount: romanceHome },
-  { id: 'romance-relationships', label: '我的关系', icon: 'heart', mount: romanceRelationships },
-  { id: 'romance-coach', label: 'AI 教练', icon: 'spark', mount: romanceCoach },
-  { id: 'schedule-dashboard', label: '日历与日程', icon: 'calendar', mount: scheduleDashboard }
+  { id: 'romance-home', label: '今天', group: '今天', icon: 'heart', mount: romanceHome },
+  { id: 'schedule-dashboard', label: '日历与日程', group: '今天', icon: 'calendar', mount: scheduleDashboard },
+  { id: 'romance-relationships', label: '我的关系', group: '关系工作台', icon: 'heart', mount: romanceRelationships },
+  { id: 'romance-coach', label: 'AI 教练', group: '关系工作台', icon: 'spark', mount: romanceCoach }
 ];
 
 function mountView(id, mount) {
@@ -42,7 +42,12 @@ function mountView(id, mount) {
   }
 }
 
+let lastGroup = '';
 for (const route of routes) {
+  if (route.group !== lastGroup) {
+    nav.append(el('div', { class: 'nav-group-label', text: route.group }));
+    lastGroup = route.group;
+  }
   const button = el('button', { class: 'nav-item nav-standalone romance-primary-nav', 'data-view': route.id },
     el('span', { class: 'nav-icon', 'aria-hidden': 'true', html: icons[route.icon] }),
     el('span', { text: route.label }));
