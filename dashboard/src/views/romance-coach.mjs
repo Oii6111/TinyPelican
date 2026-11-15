@@ -37,7 +37,7 @@ export function mount(container) {
         }
       };
       context.textContent = question || '在这里提问、追问，获得回复建议与关系指导。';
-      if (!params.relationshipId) { prepareDraft(); return; }
+      if (!params.relationshipId) { params.draft ? chat.setDraft(params.draft) : prepareDraft(); return; }
       try {
         const state = await api.romance.relationships.list();
         if (current !== revision) return;
@@ -46,7 +46,7 @@ export function mount(container) {
           chat.setContact(relationship.contactName);
           context.textContent = `关于${relationship.label || relationship.contactName}：${question || '可以在下方继续提问。'}`;
         }
-        prepareDraft();
+        params.draft ? chat.setDraft(params.draft) : prepareDraft();
       } catch {
         if (current === revision) context.textContent = '关系信息暂时无法读取，你仍可在下方描述情况并提问。';
       }
