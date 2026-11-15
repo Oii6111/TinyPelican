@@ -1,0 +1,74 @@
+body, :host {
+  --dsw-static-deepseek-50: #fffaf8 !important;
+  --dsw-static-deepseek-100: #ffe9e5 !important;
+  --dsw-static-deepseek-200: #ffd6cf !important;
+  --dsw-static-deepseek-300: #efb2a8 !important;
+  --dsw-static-deepseek-400: #df978c !important;
+  --dsw-static-deepseek-450: #d9857a !important;
+  --dsw-static-deepseek-500: #b96760 !important;
+  --dsw-static-deepseek-600: #a35a54 !important;
+  --dsw-static-deepseek-700: #8a4945 !important;
+  --dsw-static-deepseek-800: #713c39 !important;
+  --dsw-static-deepseek-900: #592f2e !important;
+  --dsw-alias-bg-base: #ffffff !important;
+  --dsw-alias-bg-l1: #fffaf8 !important;
+  --dsw-alias-bg-l2: #fff3ef !important;
+  --dsw-alias-bg-layer-1: #ffffff !important;
+  --dsw-alias-bg-layer-2: #fffaf8 !important;
+  --dsw-alias-bg-module-platform: #fffaf8 !important;
+  --dsw-specific-sidebar-fill: #fffaf8 !important;
+  --dsw-alias-label-primary: #624746 !important;
+  --dsw-alias-label-secondary: #8a706c !important;
+  --dsw-alias-label-tertiary: #9b817b !important;
+  --dsw-alias-border-l1: #e5c9c3 !important;
+  --dsw-alias-border-l2: #f0ded9 !important;
+  --dsw-alias-border-l3: #f0ded9 !important;
+  --dsw-alias-interactive-bg-hover: #fff0ed !important;
+  --dsw-alias-interactive-bg-active: #ffe9e5 !important;
+  --dsw-alias-button-elevated-fill: #ffffff !important;
+  --dsw-alias-button-floating-hover: #fff0ed !important;
+  --dsw-alias-brand-primary: #b96760 !important;
+  --dsw-alias-brand-primary-new-colorprimary-new-color: #b96760 !important;
+  --dsw-alias-brand-text: #99514d !important;
+  --dsw-alias-button-primary-fill: #d9857a !important;
+  --dsw-alias-button-primary-hover: #b96760 !important;
+  --dsw-alias-button-info-fill: #d9857a !important;
+  --dsw-alias-button-info-hover: #b96760 !important;
+  --dsw-alias-label-primary-bluish: #99514d !important;
+  --dsw-alias-link: #a35a54 !important;
+  --dsw-alias-state-business-primary: #b96760 !important;
+  --dsw-alias-state-business-tertiary: #ffe9e5 !important;
+  --dsw-specific-bubble: #fff0ed !important;
+  --dsw-specific-bubble-highlight: #ffd6cf !important;
+  --dsw-specific-sidebar-nav-item-active: #ffe9e5 !important;
+  --dsw-specific-sidebar-nav-item-active-accent: #ffe9e5 !important;
+  color-scheme: light !important;
+  color: #624746;
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+body { background: #ffffff !important; }
+[data-tp-preview] { display: none !important; }
+.tp-dsh-sidebar [data-tp-settings-trigger] { display: none !important; }
+:host { display: block; min-height: 0; }
+.tp-dsh-sidebar { width: 100%; height: 100%; min-width: 0; min-height: 0; font-size: 13px; }
+.tp-dsh-sidebar [data-tp-brand-row] { display: none !important; }
+.tp-dsh-sidebar > div { width: 100% !important; max-width: 100%; min-width: 0; padding: 8px 4px 6px; box-sizing: border-box; }
+.tp-dsh-sidebar button { font-family: inherit; }
+.tp-dsh-overlays { position: fixed; inset: 0; pointer-events: none; z-index: 100; }
+.tp-dsh-overlays > * { pointer-events: auto; }
+.tp-dsh-settings { min-width: 0; font-size: 14px; }
+.tp-dsh-settings > [hidden] { display: none !important; }
+.tp-appearance-row { display: flex; align-items: center; justify-content: space-between; min-height: 72px; border-bottom: 1px solid #f0ded9; }
+.tp-appearance-row > :last-child { color: #8a706c; font-size: 13px; }
+.tp-settings-error { padding: 16px; border-radius: 10px; background: #fff0ed; color: #99514d; line-height: 1.7; }
+:host([hidden]) { display: none; }
+.tp-coach-browser { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.tp-coach-browser > :last-child:not(.tp-coach-contact) { flex: 1; min-height: 0; }
+.tp-coach-contact { padding: 10px 8px; color: #624746; }
+.tp-coach-contact label { display: grid; gap: 7px; font-size: 12px; font-weight: 600; }
+.tp-coach-contact select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #e5c9c3; border-radius: 10px; background: #fffaf8; color: #624746; font: inherit; }
+.tp-coach-contact-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; color: #8a706c; font-size: 11px; }
+.tp-coach-contact button, .tp-coach-picker > button { background: #fff0ed; color: #99514d; border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.tp-coach-contact [role="alert"] { color: #a44742; font-size: 12px; overflow-wrap: anywhere; }
+.tp-coach-picker { position: absolute; top: 36px; left: 0; width: min(320px, 85vw); padding: 8px; border: 1px solid #f0ded9; border-radius: 12px; background: #fffaf8; box-shadow: 0 8px 30px #62474620; z-index: 50; }
+.tp-coach-empty { padding: 24px; text-align: center; color: #8a706c; background: #fffaf8; border-radius: 12px; }

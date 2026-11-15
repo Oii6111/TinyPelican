@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "💬 Discussions"
+    url: https://github.com/Oii6111/TinyPelican/discussions
+    about: "Product ideas, commercial version questions, and general discussion — use Discussions instead of issues."
+  - name: "💡 Feature & product discussion"
+    url: https://github.com/Oii6111/TinyPelican/discussions
+    about: "Share product ideas and discuss the roadmap before opening an issue."

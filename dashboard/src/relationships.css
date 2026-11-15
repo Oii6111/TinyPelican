@@ -1,0 +1,66 @@
+.relationship-workspace { display: flex; min-height: 0; }
+.relationship-workspace [hidden] { display: none !important; }
+.relationship-sidebar { width: 260px; flex: 0 0 260px; padding: 22px 14px 0; display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--border); background: var(--surface); min-height: 0; }
+.relationship-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.relationship-sidebar-head h1 { margin: 0; font-size: 20px; }
+.relationship-sidebar > .input { width: 100%; }
+.relationship-list { flex: 1; overflow-y: auto; padding-bottom: 20px; }
+.relationship-person { width: 100%; display: flex; align-items: center; gap: 10px; padding: 14px 10px; margin-bottom: 5px; border: 0; border-radius: 14px; text-align: left; background: transparent; color: var(--text); cursor: pointer; }
+.relationship-person:hover { background: var(--surface-2); }
+.relationship-person.active { background: var(--accent-soft); }
+.relationship-avatar { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; background: #f9ece8; color: #99514d; border-radius: 13px; font-size: 18px; }
+.relationship-person-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 5px; }
+.relationship-person-copy strong, .relationship-person-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relationship-person-copy small, .relationship-message-count { color: var(--text-3); font-size: 11px; }
+.relationship-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.relationship-heading { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px 8px; background: var(--surface); }
+.relationship-heading-copy { min-width: 0; }
+.relationship-heading h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relationship-heading-copy p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relationship-header-actions { display: flex; align-items: center; flex-shrink: 0; gap: 6px; }
+.relationship-header-icon { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
+.relationship-header-icon:hover { background: var(--accent-soft); }
+.relationship-header-icon.on { color: #b47b22; background: #fff5dc; }
+.relationship-header-icon.on svg { fill: #f5d58b; }
+.relationship-heading p { margin: 0; color: var(--text-2); font-size: 12px; }
+.relationship-tabs { display: flex; flex-shrink: 0; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.relationship-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 0; color: var(--text-2); cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; }
+.relationship-tab.active { border-bottom-color: #d9857a; color: #99514d; font-weight: 600; }
+.relationship-overview { flex: 1; min-height: 0; overflow-y: auto; padding: 26px; display: flex; flex-direction: column; gap: 22px; }
+.relationship-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.relationship-stat { padding: 18px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.relationship-stat > span { color: var(--text-2); font-size: 12px; }
+.relationship-stat strong { font-size: 18px; overflow-wrap: anywhere; }
+.relationship-stat small { color: var(--text-3); font-size: 11px; }
+.relationship-board-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
+.relationship-board-card { padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
+.relationship-board-card h3 { margin: 0 0 16px; font-size: 16px; }
+.relationship-board-card h4 { margin: 22px 0 8px; font-size: 12px; color: var(--text-2); }
+.relationship-board-card p { color: var(--text-2); font-size: 13px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.relationship-board-card .relationship-goal { color: var(--text); font-size: 16px; }
+.relationship-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.relationship-coach-link { display: block; width: 100%; padding: 15px 0; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; color: #99514d; cursor: pointer; font: inherit; }
+.relationship-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.relationship-section-heading h3 { margin: 0; }
+.relationship-message-preview { margin-top: 18px; border-left: 2px solid #f2dad3; padding-left: 14px; }
+.relationship-message-preview small { color: var(--text-3); }
+.relationship-message-preview p { margin: 6px 0 0; max-height: 5.4em; overflow: hidden; }
+.relationship-welcome { margin: auto; text-align: center; color: var(--text-2); }
+.relationship-main > .relationship-contact-detail { flex: 1; min-height: 0; height: auto; }
+.relationship-contact-detail .wechat-sidebar { display: none; }
+.relationship-contact-detail .contact-chat-toolbar { gap: 12px; padding: 8px 24px; min-height: 48px; flex-shrink: 0; }
+.relationship-contact-detail .contact-chat-toolbar > strong > .contact-ui-icon,
+.relationship-contact-detail .contact-chat-toolbar > strong > span:not(.contact-loaded-count) { display: none; }
+.relationship-history-search { flex: 1; min-width: 80px; }
+.relationship-history-search input { width: 100%; min-height: 32px; padding: 6px 10px; font-size: 12px; }
+.relationship-contact-detail .contact-loaded-count { white-space: nowrap; }
+.relationship-profile-only .wechat-profile-head,
+.relationship-profile-only .contact-profile-identity { display: none; }
+.relationship-profile-only .wechat-chat-main { display: none; }
+.relationship-profile-only .contact-workspace > .wechat-profile-pane.open { position: static; flex: 1; width: 100%; max-width: none; border: 0; box-shadow: none; }
+.relationship-profile-only .wechat-close-btn { display: none; }
+.relationship-workspace button:focus-visible { outline: 2px solid #c36e67; outline-offset: 3px; }
+.relationship-editor { max-height: calc(100dvh - 40px); overflow-y: auto; }
+@media (max-width: 1000px) { .relationship-contact-detail .contact-chat-toolbar { flex-wrap: wrap; gap: 8px; padding: 8px 14px; } .relationship-contact-detail .contact-chat-toolbar > strong { display: none; } .relationship-header-actions { gap: 2px; } }
+@media (max-width: 1150px) { .relationship-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .relationship-board-grid { grid-template-columns: minmax(0, 1fr); } .relationship-sidebar { width: 220px; flex-basis: 220px; } }
+@media (max-width: 760px) { .relationship-workspace { flex-direction: column; overflow-y: auto !important; } .relationship-sidebar { width: 100%; flex: 0 0 auto; padding: 14px; border-right: 0; border-bottom: 1px solid var(--border); gap: 10px; } .relationship-list { display: flex; overflow-x: auto; padding: 0; max-height: 90px; } .relationship-person { flex: 0 0 200px; margin: 0; } .relationship-main { flex: 1 0 600px; min-height: 600px; } .relationship-heading { padding: 18px; } .relationship-overview { padding: 16px; } .relationship-tabs { padding: 0 18px; gap: 18px; } }

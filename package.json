@@ -1,0 +1,19 @@
+{
+  "name": "xiaotihu",
+  "version": "0.1.0",
+  "description": "小鹈鹕 V3 用户端",
+  "main": "main.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "postinstall": "node scripts/install-dependencies.cjs",
+    "start": "npm --prefix app run start:romance",
+    "start:romance": "npm --prefix app run start:romance",
+    "dist": "npm --prefix app run dist",
+    "daemon": "node core/launcher.js",
+    "server": "node core/server.js",
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/check-syntax.js"
+  }
+}

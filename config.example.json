@@ -1,0 +1,154 @@
+{
+  "selfNicknames": [
+    "你的微信昵称"
+  ],
+  "userPersona": "",
+  "profileAutoUpdate": { "enabled": false, "days": 7, "scope": "important" },
+  "webSearch": {
+    "enabled": false,
+    "provider": "searxng",
+    "fallback": "",
+    "timeoutMs": 45000,
+    "maxResults": 6,
+    "searxng": { "baseUrl": "" },
+    "moonshot": { "baseUrl": "https://api.moonshot.cn/v1", "apiKey": "", "model": "kimi-k2.6" }
+  },
+  "email": {
+    "enabled": false,
+    "accountId": "default",
+    "address": "",
+    "initialDays": 30,
+    "importantPush": false,
+    "folder": "INBOX",
+    "imap": { "host": "", "port": 993, "secure": true, "rejectUnauthorized": true, "username": "", "password": "" },
+    "smtp": { "host": "", "port": 465, "secure": true, "rejectUnauthorized": true, "username": "", "password": "" }
+  },
+  "pollMs": 700,
+  "debounceMs": 5000,
+  "minMatchLines": 2,
+  "inboxMaxLines": 500,
+  "relationCheck": {
+    "enabled": true,
+    "days": 7
+  },
+  "intent": {
+    "agent": "intent",
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "chatTimeoutMs": 120000,
+    "highConfidence": 0.85,
+    "mediumConfidence": 0.5,
+    "maxMessagesPerBatch": 50,
+    "staleDeadlineDays": 2,
+    "agentTimeoutMs": 120000,
+    "minIntervalMinutes": 0
+  },
+  "reminder": {
+    "deadlineLeadDays": [1],
+    "deadlineLeadHours": [2],
+    "scheduleLeadMinutes": 30
+  },
+  "doNotDisturb": {
+    "enabled": true,
+    "start": "23:00",
+    "end": "08:00"
+  },
+  "engine": {
+    "provider": "deepseek",
+    "providers": {
+      "siliconflow": {
+        "baseUrl": "https://api.siliconflow.cn/v1",
+        "apiKey": "",
+        "model": "Qwen/Qwen3.5-9B"
+      },
+      "openai": {
+        "baseUrl": "https://api.openai.com/v1",
+        "apiKey": "",
+        "model": "gpt-4o-mini"
+      },
+      "deepseek": {
+        "baseUrl": "https://api.deepseek.com",
+        "apiKey": "",
+        "model": "deepseek-flash"
+      },
+      "ollama": {
+        "baseUrl": "http://127.0.0.1:11434/v1",
+        "apiKey": "",
+        "model": "qwen3:8b"
+      },
+      "custom": {
+        "baseUrl": "",
+        "apiKey": "",
+        "model": ""
+      }
+    },
+    "timeoutMs": 120000,
+    "retries": 2,
+    "vision": {
+      "provider": "",
+      "model": ""
+    },
+    "visionTimeoutMs": 30000
+  },
+  "proactivity": {
+    "level": "L2"
+  },
+  "agent": {
+    "reply": { "enabled": true, "profile": "tinypelican", "maxHistory": 12, "timeoutMs": 180000 },
+    "queue": { "enabled": true, "intervalMs": 10000, "maxConcurrent": 1, "profile": "tinypelican", "timeoutMs": 300000 },
+    "dsh": { "webToken": "" }
+  },
+  "capture": {
+    "enabled": false,
+    "replySuggestions": {
+      "enabled": true,
+      "optionCount": 3,
+      "maxMessagesPerPlan": 4,
+      "maxMessageChars": 40,
+      "deepMaxMessagesPerPlan": 4,
+      "deepMaxMessageChars": 40,
+      "deepTimeoutMs": 120000,
+      "maxHistoryMessages": 24,
+      "expireSeconds": 300,
+      "maxOptionChars": 120,
+      "timeoutMs": 30000
+    }
+  },
+  "heartbeat": {
+    "intervalSec": 30
+  },
+  "notify": {
+    "mode": "weixin",
+    "channels": {
+      "weixin": { "enabled": true, "direction": "bidirectional", "label": "微信 iLink" },
+      "bark": { "enabled": true, "direction": "outbound", "label": "Bark" }
+    },
+    "events": {
+      "captureComplete": false,
+      "intent": true,
+      "reminder": true,
+      "relation": true,
+      "emailImportant": false
+    },
+    "bark": {
+      "server": "https://api.day.app",
+      "key": "",
+      "group": "小鹈鹕",
+      "subtitle": "",
+      "level": "active",
+      "sound": "",
+      "icon": "https://cdn.jsdelivr.net/gh/Oii6111/TinyPelican@main/logo2.png",
+      "badge": 0,
+      "url": "",
+      "copy": "",
+      "autoCopy": false,
+      "call": false,
+      "isArchive": true
+    }
+  },
+  "auth": {
+    "enabled": false,
+    "username": "admin",
+    "password": ""
+  }
+}

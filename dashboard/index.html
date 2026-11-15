@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>小鹈鹕</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/src/contact-workspace.css" />
+  <link rel="stylesheet" href="/src/relationships.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="window-titlebar" aria-hidden="true"></div>
+    <div class="main">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark"><img src="/logo.png" alt="" /></div>
+          <div class="brand-copy"><strong>小鹈鹕</strong><span>你的个人 Agent</span></div>
+        </div>
+        <nav id="nav" class="nav" aria-label="主导航"></nav>
+        <div class="sidebar-bottom" id="sidebar-bottom">
+          <button class="nav-item nav-standalone settings-nav" id="nav-settings" data-view="settings">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9.5 3-.6 2.1-1.6.9-2.1-.5-2.5 4.3 1.5 1.6v1.9L2.7 15l2.5 4.3 2.1-.5 1.6.9.6 2.1h5l.6-2.1 1.6-.9 2.1.5 2.5-4.3-1.5-1.6v-1.9l1.5-1.6-2.5-4.3-2.1.5-1.6-.9L14.5 3Z"/><circle cx="12" cy="12.4" r="3.3"/></svg></span>
+            <span>设置</span>
+          </button>
+          <div class="sidebar-foot" id="sidebar-foot"></div>
+        </div>
+      </aside>
+      <main class="content">
+        <section id="view"></section>
+      </main>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="/src/vendor/qrcode.js"></script>
+  <script type="module" src="/src/app.mjs"></script>
+</body>
+</html>

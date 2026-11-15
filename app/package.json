@@ -1,0 +1,137 @@
+{
+  "name": "xiaotihu",
+  "version": "0.1.0",
+  "description": "小鹈鹕 V3 用户端",
+  "main": "main.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "set XIAOTIHU_DEV_EDITION=romance&& electron . --no-sandbox",
+    "start:romance": "set XIAOTIHU_DEV_EDITION=romance&& electron . --no-sandbox",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^43.4.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "compression": "normal",
+    "afterPack": "./optimize-bundled-vendor.cjs",
+    "appId": "com.xiaotihu.romance",
+    "productName": "小鹈鹕",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../agent/Agent.md",
+        "to": "content/agent/Agent.md"
+      },
+      {
+        "from": "../agent/skills",
+        "to": "content/agent/skills"
+      },
+      {
+        "from": "../agent/dsh-plugins",
+        "to": "content/agent/dsh-plugins"
+      },
+      {
+        "from": "../editions",
+        "to": "content/editions"
+      },
+      {
+        "from": "../licenses",
+        "to": "content/licenses"
+      },
+      {
+        "from": "../dashboard",
+        "to": "content/dashboard"
+      },
+      {
+        "from": "../core",
+        "to": "content/core"
+      },
+      {
+        "from": "../_process_batches.js",
+        "to": "content/_process_batches.js"
+      },
+      {
+        "from": "../extract_intents.js",
+        "to": "content/extract_intents.js"
+      },
+      {
+        "from": "../remind.js",
+        "to": "content/remind.js"
+      },
+      {
+        "from": "../check_relations.js",
+        "to": "content/check_relations.js"
+      },
+      {
+        "from": "../config.example.json",
+        "to": "content/config.example.json"
+      },
+      {
+        "from": "../RULES.md",
+        "to": "content/RULES.md"
+      },
+      {
+        "from": "../logo2.png",
+        "to": "content/logo2.png"
+      },
+      {
+        "from": "../packaging/vendor/node_modules",
+        "to": "content/vendor/node_modules",
+        "filter": [
+          "**/*",
+          "!**/test/**",
+          "!**/tests/**",
+          "!**/docs/**",
+          "!**/examples/**",
+          "!**/*.map",
+          "!**/*.d.ts",
+          "!**/*.d.cts",
+          "!**/*.d.mts",
+          "!**/README.md",
+          "!**/CHANGELOG.md",
+          "!**/HISTORY.md"
+        ]
+      },
+      {
+        "from": "../packaging/runtime",
+        "to": "content/runtime"
+      },
+      {
+        "from": "../scripts/start-dsh.cmd",
+        "to": "content/start-dsh.cmd"
+      },
+      {
+        "from": "../scripts/start-dsh.js",
+        "to": "content/start-dsh.js"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "differentialPackage": false,
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "../scripts/installer-cleanup.nsh",
+      "artifactName": "TinyPelican-Setup-${version}.${ext}"
+    }
+  }
+}
