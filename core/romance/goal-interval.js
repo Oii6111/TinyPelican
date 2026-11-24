@@ -17,10 +17,10 @@ const FEEDBACK_WINDOW_DAYS = 7;  // 看多久以内的行动反馈
 
 const INTERVALS = Object.freeze({
   pause: { id: 'pause', label: '暂停', days: null, hint: '不主动生成，有日程才提醒' },
+  unset: { id: 'unset', label: '未设置目标', days: null, hint: '填了社交目的才会生成今日行动' },
   pursue: { id: 'pursue', label: '推进', days: 1, hint: '每天给一次建议' },
   build: { id: 'build', label: '了解', days: 2, hint: '约每两天一次' },
-  maintain: { id: 'maintain', label: '维持', days: 6, hint: '约每周一次' },
-  explore: { id: 'explore', label: '探索期', days: 1, hint: '还没填目标，先每天一次' }
+  maintain: { id: 'maintain', label: '维持', days: 6, hint: '约每周一次' }
 });
 
 const INTERVAL_META = Object.freeze([
@@ -53,7 +53,7 @@ function effectiveGoal(relationship, member) {
 
 function intervalForGoal(goal) {
   const text = String(goal || '').trim();
-  if (!text) return INTERVALS.explore;
+  if (!text) return INTERVALS.unset;
   for (const rule of RULES) {
     if (rule.re.test(text)) return INTERVALS[rule.id];
   }

@@ -223,9 +223,9 @@ function createDailyActionsService({ chatDb, relationships, schedules, runTask, 
         }
         store.setStatus(job.memberId, job.date, 'running', new Date(now()).toISOString());
         const context = contextFor(selected.member, selected.relationship, job.date);
-        const result = context.evidenceSources.length
-          ? await runTask('daily_actions', context, { config: getConfig(), timeoutMs: 60000, retries: 0 })
-          : { ok: true, actions: [], emptyReason: '还没有足够的画像、目标或聊天依据，请先补充近期聊天或关系目标。' };
+        // 走到这里一定有依据：没填社交目的（unset）或被设为「暂停」的联系人不会入队；
+        // 能进来的要么目标本身就是一条依据，要么是「3 天内有日程」把它顶进来，而日程也会进依据。
+        const result = await runTask('daily_actions', context, { config: getConfig(), timeoutMs: 60000, retries: 0 });
         if (!result?.ok || !Array.isArray(result.actions)) throw new Error(result?.error || '模型输出结构无效');
         const stillExists = members().some(item => item.member.id === job.memberId && item.relationship?.id === job.relationshipId);
         if (!stillExists) throw new Error('联系人资料已删除');
@@ -282,6 +282,7 @@ function createDailyActionsService({ chatDb, relationships, schedules, runTask, 
   }
 
   function restReason(interval, memberId, date) {
+    if (interval.id === 'unset') return '还没填社交目的，这里暂不生成今日行动；填了之后会按目的安排节奏。';
     if (interval.days == null) return '这条关系的社交目的是「暂停」，今天不主动生成建议；有日程时会照常提醒。';
     const lastDate = store.lastGeneratedDate(memberId, date);
     const gap = lastDate ? dayDifference(lastDate, date) : null;

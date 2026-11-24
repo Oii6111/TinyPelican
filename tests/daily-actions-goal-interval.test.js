@@ -57,7 +57,8 @@ function fixture(context, options = {}) {
 }
 
 test('interval comes from the social goal and nothing else', () => {
-  assert.equal(intervalForGoal('').id, 'explore');
+  assert.equal(intervalForGoal('').id, 'unset');
+  assert.equal(intervalForGoal('').days, null);
   assert.equal(intervalForGoal('想尽快约她出来').id, 'pursue');
   assert.equal(intervalForGoal('慢慢了解彼此').id, 'build');
   assert.equal(intervalForGoal('保持老朋友的日常问候').id, 'maintain');
@@ -114,7 +115,11 @@ test('a 了解 goal rests the next day and resumes on the day after', async cont
   assert.equal(resting.hasNewData, false);
   assert.equal(resting.intervalDays, 2);
   assert.deepEqual(resting.actions, []);
-  assert.equal(state.service.list().contacts.find(item => item.contactName === '小林').status, 'ready');
+  const nobody = state.service.list().contacts.find(item => item.contactName === '小林');
+  assert.equal(nobody.status, 'resting');
+  assert.equal(nobody.interval, 'unset');
+  assert.match(nobody.emptyReason, /还没填社交目的/);
+  assert.equal(state.calls.some(call => call.input.contact.name === '小林'), false);
 
   state.setClock(new Date(2026, 10, 17, 12));
   state.service.generate();

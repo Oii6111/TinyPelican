@@ -253,23 +253,17 @@ test('a response crossing local midnight is saved only to its original day', asy
   assert.notEqual(history[0].id, history[1].id);
 });
 
-test('empty context avoids fictional suggestions and oversized previews explicitly mark truncation', async context => {
+test('oversized previews explicitly mark truncation', async context => {
   const state = fixture(context);
-  state.members[0].profile = {};
-  state.members[0].profileMeta = {};
-  state.members[0].socialGoal = '';
-  state.relationships[0].goal = '';
-  state.messages.小夏 = [];
   state.schedules.length = 0;
+  // 没填社交目的的联系人不再生成今日行动，所以这里给小林一个目的，只验证截断标记。
+  state.relationships.push({ id: 'rel-2', contactName: '小林', goal: '保持老朋友的日常问候', stage: '了解中', updatedAt: '2026-11-14' });
   state.messages.小林 = Array.from({ length: 90 }, (_, index) => ({ id: index + 100, sender: '小林', content: '内容'.repeat(1000), ts: '2026-11-15 10:00' }));
   state.service.generate();
   await state.service.whenIdle();
-  const first = state.service.list().contacts[0];
-  assert.equal(first.status, 'ready');
-  assert.equal(first.actions.length, 0);
-  assert.match(first.emptyReason, /足够/);
-  assert.equal(state.calls.length, 1);
-  const input = state.calls[0].input;
+  const call = state.calls.find(item => item.input.contact.name === '小林');
+  assert.ok(call, '小林应当被生成');
+  const input = call.input;
   assert.ok(input.recentMessages.length <= 80);
   assert.ok(input.recentMessages.reduce((total, item) => total + item.content.length, 0) <= 12000);
   assert.equal(input.messageCoverage.inputTruncated, true);

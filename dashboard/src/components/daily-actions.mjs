@@ -109,12 +109,17 @@ export function mountDailyActions(ctx) {
   // 间隔 = 社交目的基准 + 客观信号修正，只读展示；关系状态不参与这里。
   function intervalText(contact) {
     const days = contact.intervalDays;
-    if (days == null) return '间隔：暂停，只在有日程时提醒';
-    const label = contact.intervalLabel || '探索期';
+    if (days == null) {
+      return contact.interval === 'unset' ? '未填社交目的 · 暂不生成' : '间隔：暂停，只在有日程时提醒';
+    }
+    const pace = days === 1 ? '每天一次' : `约每 ${days} 天一次`;
+    const label = contact.intervalLabel || '';
     const base = contact.intervalBaseDays;
     const reasons = contact.intervalReasons?.length ? `（${contact.intervalReasons.join('、')}）` : '';
-    const pace = days === 1 ? '每天一次' : `约每 ${days} 天一次`;
-    const from = base && base !== days ? `${label} ${base} 天→` : `${label} · `;
+    // 基准被客观信号修正过就显示「了解 2 天→约每 1 天一次」，否则只报节奏，别把同一个数字写两遍
+    const from = base && base !== days
+      ? `${label ? `${label} ` : ''}${base} 天→`
+      : (label ? `${label} · ` : '');
     return `间隔：${from}${pace}${reasons}`;
   }
 
