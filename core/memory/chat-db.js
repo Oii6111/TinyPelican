@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { getPaths } = require('../lib/paths');
 const archive = require('./archive');
+const { speakerResolver, speakerLabel } = require('../lib/speaker');
 const attachmentStore = require('./attachment-store');
 const { mergeProfile } = require('./profile-template');
 const memoryState = require('./memory-state');
@@ -68,6 +69,11 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_message_content ON message(content);
   CREATE INDEX IF NOT EXISTS idx_member_name ON member(name);
 `);
+const messageColumns = new Set(db.prepare('PRAGMA table_info(message)').all().map(column => column.name));
+if (!messageColumns.has('source')) db.exec("ALTER TABLE message ADD COLUMN source TEXT NOT NULL DEFAULT ''");
+if (!messageColumns.has('is_owner')) db.exec('ALTER TABLE message ADD COLUMN is_owner INTEGER');
+archive.ensureMessageTime(db);
+db.exec('CREATE INDEX IF NOT EXISTS idx_message_member_time ON message(member_id, ts_ms, id)');
 db.exec(`
   CREATE TABLE IF NOT EXISTS member_email (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -171,7 +177,7 @@ function syncLegacy() {
   const now = new Date().toISOString();
   const insertMember = db.prepare('INSERT OR IGNORE INTO member(platform_id,name,remark,important,profile_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)');
   const updateMember = db.prepare('UPDATE member SET name=?,remark=?,important=?,profile_json=?,updated_at=? WHERE platform_id=?');
-  const insertMessage = db.prepare('INSERT OR IGNORE INTO message(member_id,sender,ts,type,content,content_hash) VALUES(?,?,?,?,?,?)');
+  const insertMessage = db.prepare('INSERT OR IGNORE INTO message(member_id,sender,ts,type,content,content_hash,ts_ms) VALUES(?,?,?,?,?,?,?)');
   const upsertConversation = db.prepare('INSERT INTO conversation(member_id,platform,last_message_at) VALUES(?,?,?) ON CONFLICT(member_id) DO UPDATE SET last_message_at=excluded.last_message_at');
   db.exec('BEGIN');
   try { for (const file of files) {
@@ -182,7 +188,10 @@ function syncLegacy() {
     if (!existing || !existing.updatedAt || String(doc.updatedAt || '') >= String(existing.updatedAt)) updateMember.run(name, String(doc.remark || ''), doc.important ? 1 : 0, JSON.stringify(doc.profile || {}), String(doc.updatedAt || now), name);
     const member = db.prepare('SELECT id FROM member WHERE platform_id=?').get(name);
     upsertConversation.run(member.id, 'weixin', doc.updatedAt || now);
-    for (const m of (Array.isArray(doc.messages) ? doc.messages : [])) insertMessage.run(member.id, String(m.name || ''), String(m.ts || ''), String(m.type || 'text'), String(m.content || ''), hashMessage(name, m));
+    for (const m of (Array.isArray(doc.messages) ? doc.messages : [])) {
+      const ts = String(m.ts || '');
+      insertMessage.run(member.id, String(m.name || ''), ts, String(m.type || 'text'), String(m.content || ''), hashMessage(name, m), archive.messageTime(ts));
+    }
   } db.exec('COMMIT');
   for (const file of files) { try { fs.unlinkSync(path.join(contactsDir, file)); } catch {} }
   db.prepare("INSERT OR REPLACE INTO meta(name,value) VALUES('legacy_json_migrated',?)").run(now);
@@ -292,53 +301,64 @@ function descriptionForSha(sha256) {
   return row || null;
 }
 
-function messages(name, query = '', limit = 200, hotOnly = false, before = '', beforeId = 0) {
+function messages(name, query = '', limit = 200, hotOnly = false, before = '', beforeId = 0, config) {
   syncLegacy(); const member = getMember(name); if (!member) return null;
   const q = String(query || '').trim(); const n = Math.min(Math.max(Number(limit) || 200, 1), 500);
-  const config = (() => { try { return JSON.parse(fs.readFileSync(getPaths().config, 'utf8')); } catch { return {}; } })();
-  const owners = new Set(config.selfNicknames || []);
+  const resolve = resolveMemberSpeaker(member, config);
   const canonical = member.name;
-  const cutoff = new Date(Date.now() - archive.RETENTION_DAYS * 86400000).toISOString();
-  const cursorTs = String(before || '');
+  const cutoff = Date.now() - archive.RETENTION_DAYS * 86400000;
   const cursorId = Number(beforeId) || 0;
-  const rows = hotOnly
-    ? db.prepare(`SELECT message.id, sender, sender AS senderName, ts, ts AS timestamp, type, content FROM message JOIN member ON member.id=message.member_id WHERE member.name=? AND ts>=? AND (?='' OR content LIKE ?) AND (?='' OR ts<? OR (ts=? AND message.id<?)) ORDER BY ts DESC,message.id DESC LIMIT ?`).all(canonical, cutoff, q, `%${q}%`, cursorTs, cursorTs, cursorTs, cursorId, n + 1)
-    : db.prepare(`SELECT message.id, sender, sender AS senderName, ts, ts AS timestamp, type, content FROM message JOIN member ON member.id=message.member_id WHERE member.name=? AND (?='' OR content LIKE ?) AND (?='' OR ts<? OR (ts=? AND message.id<?)) ORDER BY ts DESC,message.id DESC LIMIT ?`).all(canonical, q, `%${q}%`, cursorTs, cursorTs, cursorTs, cursorId, n + 1);
+  const cursorTime = before || cursorId ? archive.messageTime(before) : Number.MAX_SAFE_INTEGER;
+  const rows = db.prepare(`SELECT id, sender, sender AS senderName, ts, ts AS timestamp, type, content, source, is_owner
+    FROM message WHERE member_id=? AND ts_ms>=? AND (?='' OR content LIKE ?) AND (ts_ms, id) < (?, ?)
+    ORDER BY ts_ms DESC, id DESC LIMIT ?`).all(member.id, hotOnly ? cutoff : Number.MIN_SAFE_INTEGER, q, `%${q}%`, cursorTime, cursorId, n + 1);
   const hasMore = rows.length > n;
   if (hasMore) rows.pop();
   const attachments = attachmentsFor(rows.map((row) => row.id));
   return { contact: canonical, total: rows.length, messages: rows.reverse().map((row) => {
     const files = attachments.get(row.id);
-    return { ...row, name: row.sender, isOwner: owners.has(row.sender), ...(files ? { attachments: files } : {}) };
-  }), hasMore, hasArchive: archive.exists(canonical) || !!db.prepare('SELECT 1 FROM message WHERE member_id=? AND ts<? LIMIT 1').get(member.id, cutoff) };
+    return { ...messageIdentity(row, resolve), name: row.sender, ...(files ? { attachments: files } : {}) };
+  }), hasMore, hasArchive: archive.exists(canonical) || !!db.prepare('SELECT 1 FROM message WHERE member_id=? AND ts_ms<? LIMIT 1').get(member.id, cutoff) };
+}
+
+function resolveMemberSpeaker(member, config = require('../lib/config').loadConfig()) {
+  const aliases = db.prepare('SELECT name FROM member_name_history WHERE member_id=?').all(member.id);
+  return speakerResolver(config.selfNicknames || [], [member.name, member.remark, member.platformId, ...aliases.map(row => row.name)]);
+}
+
+function messageIdentity({ is_owner, source, ...message }, resolve) {
+  const isOwner = resolve({ is_owner, sender: message.sender || message.name });
+  return { ...message, ...(source ? { source } : {}), isOwner, speakerRole: speakerLabel(isOwner) };
 }
 
 function archiveMessages(name, before = '', limit = 100, beforeId = 0) {
   const member = getMember(name);
   if (!member) return null;
   archiveExpired(member.name);
-  const owners = new Set(require('../lib/config').loadConfig().selfNicknames || []);
-  return { contact: member.name, messages: archive.list(member.name, { before, beforeId, limit }).map((message) => ({ ...message, isOwner: owners.has(message.sender) })) };
+  const resolve = resolveMemberSpeaker(member);
+  return { contact: member.name, messages: archive.list(member.name, { before, beforeId, limit }).map(message => messageIdentity(message, resolve)) };
 }
 function* historyPages(name, limit = 300) {
   const member = getMember(name);
   if (!member) return;
-  yield* archive.pages(member.name, limit);
+  const resolve = resolveMemberSpeaker(member);
+  for (const rows of archive.pages(member.name, limit)) yield rows.map(row => messageIdentity(row, resolve));
   let cursor = 0;
-  let timestamp = '';
+  let timestamp = Number.MIN_SAFE_INTEGER;
   const maximum = db.prepare('SELECT MAX(id) AS id FROM message WHERE member_id=?').get(member.id).id || 0;
   while (true) {
-    const rows = db.prepare('SELECT *,sender AS name FROM message WHERE member_id=? AND id<=? AND (ts>? OR (ts=? AND id>?)) ORDER BY ts,id LIMIT ?').all(member.id, maximum, timestamp, timestamp, cursor, limit);
+    const rows = db.prepare(`SELECT *,sender AS name FROM message WHERE member_id=? AND id<=? AND (ts_ms, id) > (?, ?)
+      ORDER BY ts_ms, id LIMIT ?`).all(member.id, maximum, timestamp, cursor, limit);
     if (!rows.length) break;
     cursor = rows[rows.length - 1].id;
-    timestamp = rows[rows.length - 1].ts;
-    yield rows;
+    timestamp = rows[rows.length - 1].ts_ms;
+    yield rows.map(({ ts_ms, ...row }) => messageIdentity(row, resolve));
   }
 }
 function allMessages(name) {
   const member = getMember(name);
   if (!member) return null;
-  const rows = [...historyPages(member.name)].flat().sort((left, right) => String(left.ts).localeCompare(String(right.ts)) || left.id - right.id);
+  const rows = [...historyPages(member.name)].flat().sort((left, right) => archive.messageTime(left.ts) - archive.messageTime(right.ts) || left.id - right.id);
   const attachments = attachmentsFor(rows.map((row) => row.id));
   return {
     contact: member.name,
@@ -350,11 +370,11 @@ function allMessages(name) {
   };
 }
 function archiveExpired(contact = '') {
-  const cutoff = new Date(Date.now() - archive.RETENTION_DAYS * 86400000).toISOString();
+  const cutoff = Date.now() - archive.RETENTION_DAYS * 86400000;
   const members = contact ? [getMember(contact)].filter(Boolean) : listMembers('');
   for (const member of members) {
     while (true) {
-      const rows = db.prepare('SELECT message.id,sender,ts,type,content,content_hash FROM message WHERE member_id=? AND ts<? ORDER BY id LIMIT 500').all(member.id, cutoff);
+      const rows = db.prepare('SELECT id,sender,ts,type,content,content_hash,source,is_owner,ts_ms FROM message WHERE member_id=? AND ts_ms<? ORDER BY ts_ms,id LIMIT 500').all(member.id, cutoff);
       if (!rows.length) break;
       archive.append(member.name, rows.map((message) => ({ ...message, name: message.sender })));
       db.exec('BEGIN');
@@ -407,9 +427,9 @@ function messagesSince(name, cursor = '', limit = 50) {
   const cursorTs = String(rawCursor.ts || rawCursor.timestamp || '').trim();
   let rows;
   if (cursorId > 0) {
-    rows = db.prepare(`SELECT id,sender,sender AS name,ts,type,content FROM message WHERE member_id=? AND id>? AND type='text' AND TRIM(content)<>'' ORDER BY id ASC LIMIT ?`).all(member.id, cursorId, n);
+    rows = db.prepare(`SELECT id,sender,sender AS name,ts,type,content,is_owner,source FROM message WHERE member_id=? AND id>? AND type='text' AND TRIM(content)<>'' ORDER BY id ASC LIMIT ?`).all(member.id, cursorId, n);
   } else {
-    const all = db.prepare(`SELECT id,sender,sender AS name,ts,type,content FROM message WHERE member_id=? AND type='text' AND TRIM(content)<>'' ORDER BY id ASC`).all(member.id);
+    const all = db.prepare(`SELECT id,sender,sender AS name,ts,type,content,is_owner,source FROM message WHERE member_id=? AND type='text' AND TRIM(content)<>'' ORDER BY id ASC`).all(member.id);
     const sinceMs = parseMessageTime(cursorTs);
     rows = all.filter((row) => {
       if (!cursorTs) return true;
@@ -418,10 +438,8 @@ function messagesSince(name, cursor = '', limit = 50) {
       return String(row.ts || '') > cursorTs;
     }).slice(0, n);
   }
-  const result = rows.map((row) => ({
-    id: Number(row.id), name: row.name || row.sender || '', sender: row.sender || row.name || '',
-    ts: row.ts || '', timestamp: row.ts || '', type: row.type || 'text', content: row.content || ''
-  }));
+  const resolve = resolveMemberSpeaker(member);
+  const result = rows.map(row => ({ ...messageIdentity(row, resolve), timestamp: row.ts }));
   const last = result[result.length - 1] || null;
   return { contact: member.name, messages: result, cursor: last ? { id: last.id, ts: last.ts } : (cursor && typeof cursor === 'object' ? cursor : { ts: cursorTs }) };
 }
@@ -461,8 +479,9 @@ function ingestMessages(name, items = []) {
   const contact = String(name || '').trim() || 'inbox'; const now = new Date().toISOString();
   db.prepare('INSERT OR IGNORE INTO member(platform_id,name,created_at,updated_at) VALUES(?,?,?,?)').run(contact, contact, now, now);
   const member = db.prepare('SELECT id FROM member WHERE platform_id=?').get(contact);
-  const insert = db.prepare('INSERT OR IGNORE INTO message(member_id,sender,ts,type,content,content_hash) VALUES(?,?,?,?,?,?)');
-  const findMessage = db.prepare('SELECT id FROM message WHERE content_hash=?');
+  const insert = db.prepare('INSERT OR IGNORE INTO message(member_id,sender,ts,type,content,content_hash,source,is_owner,platform_message_id,ts_ms) VALUES(?,?,?,?,?,?,?,?,?,?)');
+  const findMessage = db.prepare('SELECT id, is_owner FROM message WHERE content_hash=?');
+  const confirmOwner = db.prepare('UPDATE message SET is_owner=? WHERE content_hash=? AND is_owner IS NULL');
   const insertAttachment = db.prepare(`INSERT OR IGNORE INTO message_attachment(message_id,kind,name,mime_type,size,sha256,path,description,description_source,description_model,description_error,source,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   let added = 0;
@@ -471,9 +490,24 @@ function ingestMessages(name, items = []) {
   try {
     for (const item of (Array.isArray(items) ? items : [])) {
       const message = { name: String(item.name || item.sender || ''), ts: String(item.ts || item.timestamp || now), type: String(item.type || 'text'), content: String(item.content || '') };
-      if (cold.has(message)) continue;
-      const hash = hashMessage(contact, message);
-      const result = insert.run(member.id, message.name, message.ts, message.type, message.content, hash);
+      const externalId = item.source === 'aiworks' ? item.externalId : undefined;
+      let hash = externalId
+        ? crypto.createHash('sha256').update(JSON.stringify(['aiworks', member.id, externalId])).digest('hex')
+        : hashMessage(contact, message);
+      const owner = typeof item.isOwner === 'boolean' ? Number(item.isOwner) : null;
+      if (owner != null && !externalId) {
+        const previous = findMessage.get(hash) || cold.byHash(hash);
+        // 同名双方在同一秒发送相同文本时，分别保留两人的原话。
+        if (previous?.is_owner != null && previous.is_owner !== owner) hash += ':owner:' + owner;
+        const archived = cold.byHash(hash);
+        if (archived) {
+          if (archived.is_owner == null) cold.confirm(hash, owner);
+          continue;
+        }
+      } else if (cold.has(message, externalId ? hash : '')) continue;
+      const result = insert.run(member.id, message.name, message.ts, message.type, message.content, hash,
+        externalId ? 'aiworks' : '', owner, externalId || null, archive.messageTime(message.ts));
+      if (!result.changes && owner != null) confirmOwner.run(owner, hash);
       added += Number(result.changes || 0);
       const files = Array.isArray(item.attachments) ? item.attachments : [];
       if (!files.length) continue;
@@ -499,6 +533,10 @@ function ingestMessages(name, items = []) {
     db.exec('COMMIT');
   } catch (error) { db.exec('ROLLBACK'); throw error; }
   finally { cold.close(); }
+  if (added) {
+    try { require('./stores/romance-relationships').ensureForContact(contact); }
+    catch (error) { require('../lib/log').log('error', 'relationship', '自动建立关系档案失败：' + String(error.message || error)); }
+  }
   return added;
 }
 function updateMessageContent(p) {
@@ -506,28 +544,36 @@ function updateMessageContent(p) {
   return Number(r.changes || 0) > 0;
 }
 
-function searchMessages(query, { contact = '', limit = 50 } = {}) {
+function searchMessages(query, { contact = '', limit = 50, config = require('../lib/config').loadConfig() } = {}) {
   const q = String(query || '').trim();
   if (!q) return [];
   const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
-  const cutoff = new Date(Date.now() - archive.RETENTION_DAYS * 86400000).toISOString();
+  const cutoff = Date.now() - archive.RETENTION_DAYS * 86400000;
+  const resolvers = new Map();
+  function identify({ memberId, platformId, remark, ...row }) {
+    if (!resolvers.has(memberId)) {
+      resolvers.set(memberId, resolveMemberSpeaker({ id: memberId, name: row.contact, platformId, remark }, config));
+    }
+    return messageIdentity(row, resolvers.get(memberId));
+  }
+  const fields = 'member.id AS memberId, member.platform_id AS platformId, member.remark, member.name AS contact, message.sender AS name, message.is_owner, message.source, message.ts, message.type, message.content';
   try {
-    const indexed = db.prepare(`SELECT member.name AS contact, message.sender AS name, message.ts, message.type, message.content
+    const indexed = db.prepare(`SELECT ${fields}
       FROM message_fts JOIN message ON message.id=message_fts.rowid JOIN member ON member.id=message.member_id
-      WHERE message_fts MATCH ? AND message.ts>=? AND (?='' OR member.name=? OR member.remark=?) ORDER BY message.id DESC LIMIT ?`)
+      WHERE message_fts MATCH ? AND message.ts_ms>=? AND (?='' OR member.name=? OR member.remark=?) ORDER BY message.id DESC LIMIT ?`)
       .all('"' + q.replace(/"/g, '""') + '"', cutoff, contact, contact, contact, n);
-    if (indexed.length) return indexed.reverse();
+    if (indexed.length) return indexed.reverse().map(identify);
   } catch {}
-  return db.prepare(`SELECT member.name AS contact, message.sender AS name, message.ts, message.type, message.content
+  return db.prepare(`SELECT ${fields}
     FROM message JOIN member ON member.id=message.member_id
-    WHERE message.content LIKE ? AND message.ts>=? AND (?='' OR member.name=? OR member.remark=?)
-    ORDER BY message.id DESC LIMIT ?`).all('%' + q + '%', cutoff, String(contact || ''), String(contact || ''), String(contact || ''), n).reverse();
+    WHERE message.content LIKE ? AND message.ts_ms>=? AND (?='' OR member.name=? OR member.remark=?)
+    ORDER BY message.id DESC LIMIT ?`).all('%' + q + '%', cutoff, String(contact || ''), String(contact || ''), String(contact || ''), n).reverse().map(identify);
 }
 
-function contactContext(name, { limit = 20, hotOnly = false } = {}) {
+function contactContext(name, { limit = 20, hotOnly = false, config } = {}) {
   const member = getMember(name);
   if (!member) return null;
-  const result = messages(member.name, '', limit, hotOnly);
+  const result = messages(member.name, '', limit, hotOnly, '', 0, config);
   const liveCoverage = db.prepare('SELECT COUNT(*) AS total, MIN(ts) AS fromTs, MAX(ts) AS toTs FROM message WHERE member_id=?').get(member.id);
   const archivedCoverage = archive.stats(member.name);
   const recentMessages = result ? result.messages : [];
@@ -555,4 +601,4 @@ function contactContext(name, { limit = 20, hotOnly = false } = {}) {
   };
 }
 
-module.exports = { db, syncLegacy, listMembers, getMember, findUnannotatedMember, messages, archiveMessages, allMessages, historyPages, archiveExpired, messagesSince, searchMessages, contactContext, updateMember, deleteMember, clearMemberMessages, ingestMessages, updateMessageContent, getAttachment, attachmentExists, descriptionForSha, pruneAttachments, normalizeEmailAddress, listMemberEmails, findMembersByEmail, linkMemberEmail, unlinkMemberEmail };
+module.exports = { db, resolveMemberSpeaker, syncLegacy, listMembers, getMember, findUnannotatedMember, messages, archiveMessages, allMessages, historyPages, archiveExpired, messagesSince, searchMessages, contactContext, updateMember, deleteMember, clearMemberMessages, ingestMessages, updateMessageContent, getAttachment, attachmentExists, descriptionForSha, pruneAttachments, normalizeEmailAddress, listMemberEmails, findMembersByEmail, linkMemberEmail, unlinkMemberEmail };

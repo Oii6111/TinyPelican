@@ -38,7 +38,7 @@ async function readBody(req) {
 
 // 假 DSH web：新版（v2）+ 鉴权
 function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow = false } = {}) {
-  const state = { authed: false, calls: [], prompts: [], uploads: [], pages: 0 };
+  const state = { authed: false, calls: [], prompts: [], uploads: [], pages: 0, creates: [], createdSessionId: '' };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     // 1) 令牌换 cookie
@@ -82,9 +82,11 @@ function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow
       const request = args.request || args._request;
       return respond(res, { workspace: { workspaceId: 'ws-1', path: request.path, title: 'TinyPelican' } });
     }
+    if (endpoint === 'workspace/rename') return respond(res, { workspace: { workspaceId: 'ws-1', title: (args.request || args._request).title } });
     if (endpoint === 'session/create') {
       const request = args.request || args._request;
-      return respond(res, { sessionId: request.sessionId });
+      state.creates.push(request);
+      return respond(res, { sessionId: state.createdSessionId || request.sessionId });
     }
     if (endpoint === 'session/prompt') {
       const request = args.request || args._request;
@@ -147,6 +149,27 @@ test('sessionPrompt supplies images and generic files through native DSH attachm
   } finally {
     server.close();
   }
+});
+
+test('action plan helpers retain the real session id and caller request identity without recreating missing sessions', async () => {
+  webAuth._resetCache();
+  const { server, state } = await startModernDsh({ missingPromptOnce: true });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ agent: { dsh: { webToken: TOKEN } } }), 'utf8');
+  try {
+    state.createdSessionId = 'real-plan-session';
+    const created = await dshWeb.createWorkspaceSession({ sessionId: 'requested-plan', cwd: tmp, title: '小雨', base });
+    assert.equal(created.value.sessionId, 'real-plan-session');
+    assert.equal(state.creates[0].workspaceId, 'ws-1');
+    assert.equal(state.creates[0].cwd, undefined);
+    const presence = await dshWeb.sessionExists({ sessionId: created.value.sessionId, base });
+    assert.equal(presence.value.exists, true);
+    const missing = await dshWeb.sessionPrompt({ sessionId: created.value.sessionId, text: '计划', requestId: 'stable-plan-request', recreateMissing: false, base });
+    assert.equal(missing.ok, false);
+    assert.equal(state.creates.length, 1);
+    await dshWeb.sessionPrompt({ sessionId: created.value.sessionId, text: '计划', requestId: 'stable-plan-request', recreateMissing: false, base });
+    assert.deepEqual(state.prompts.map(request => request.requestId), ['stable-plan-request', 'stable-plan-request']);
+  } finally { server.close(); }
 });
 
 test('DSH file upload failure is reported without sending a prompt missing its file', async () => {

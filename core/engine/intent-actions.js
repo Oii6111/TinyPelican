@@ -131,6 +131,11 @@ function confirmIntent(id) {
     if (!current) return { ok: false, status: 404, error: '联系人不存在' };
     const updated = chatDb.updateMember(intent.contact, { profile: intent.profilePatch || {}, profileMeta: { source: intent.source || 'analysis', confidence: intent.confidence, ...(intent.assessment ? { relationshipAnalysis: intent.assessment } : {}) } });
     if (!updated) return { ok: false, status: 404, error: '联系人不存在' };
+    if (intent.assessment?.relationshipStage || intent.assessment?.relationshipStatus) {
+      const relationshipStore = require('../memory/stores/romance-relationships');
+      const relationship = relationshipStore.ensureForContact(intent.contact);
+      if (relationship) relationshipStore.update(relationship.id, { stage: intent.assessment.relationshipStage || relationship.stage, status: intent.assessment.relationshipStatus || relationship.status });
+    }
     const confirmed = { ...intent, status: 'confirmed', updatedAt: new Date().toISOString() };
     saveIntents(items.map((item) => item.id === id ? confirmed : item));
     return { ok: true, intent: confirmed, targetType: 'profile_update', target: updated };

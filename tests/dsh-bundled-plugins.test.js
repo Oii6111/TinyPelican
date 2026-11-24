@@ -8,104 +8,147 @@ const path = require('path');
 
 const {
   BUNDLED_PROFILE_PLUGINS,
-  REQUIRED_PROFILE_PACKAGES,
+  REGISTRY_PLUGINS,
   ensureBundledPlugins,
-  ensureInstallationDependencies,
   registerInManifest,
+  resolvable,
   copyTree
 } = require('../core/agent/dsh-bundled-plugins');
 
 const ROOT = path.resolve(__dirname, '..');
 
-test('packaged plugins become resolvable offline without invoking the CLI', (context) => {
-  const { home, profileDir } = tempProfile();
-  context.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const vendor = path.join(home, 'content', 'vendor', 'node_modules');
-  const market = path.join(vendor, 'dshmarket');
-  fs.mkdirSync(market, { recursive: true });
-  fs.writeFileSync(path.join(market, 'package.json'), JSON.stringify({ name: 'dshmarket' }));
-  const dshBin = path.join(vendor, '@deepseek-ai', 'dsh', 'lib', 'nonexistent-cli.js');
-  const result = ensureBundledPlugins({ home, contentRoot: ROOT, dshBin });
-  assert.strictEqual(result.ok, true, result.errors.join('\n'));
-  const local = path.join(profileDir, 'node_modules', 'tinypelican-dsh-market');
-  assert.ok(fs.existsSync(path.join(local, 'cordis.patch.yml')));
-  assert.ok(fs.existsSync(path.join(local, 'lib', 'index.js')));
-  const again = ensureBundledPlugins({ home, contentRoot: ROOT, dshBin });
-  assert.strictEqual(again.ok, true, again.errors.join('\n'));
-});
-
-function tempProfile() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-bundled-'));
-  const profileDir = path.join(home, 'profiles', 'web');
-  fs.mkdirSync(profileDir, { recursive: true });
-  const manifest = {
-    name: 'dsh-profile-web',
-    private: true,
-    dependencies: { dshmarket: '^1.66.47' },
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dshmarket'] } }
-  };
-  fs.writeFileSync(path.join(profileDir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-  return { home, profileDir };
+function tempHome() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'tp-bundled-'));
 }
 
-test('registerInManifest 增补依赖与 bundle，且第二次是空操作', () => {
-  const { profileDir } = tempProfile();
-  const plugin = { name: 'tinypelican-dsh-market', spec: 'file:./plugins/tinypelican-dsh-market' };
+function profileDirOf(home, profile = 'web') {
+  return path.join(home, 'profiles', profile);
+}
 
-  const first = registerInManifest(profileDir, plugin);
-  assert.deepStrictEqual(first, { changed: true, addedDependency: true, addedBundle: true });
+function writeProfile(home, { bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'], dependencies = {} } = {}) {
+  const dir = profileDirOf(home);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
+    name: 'dsh-profile-web',
+    private: true,
+    dependencies,
+    dsh: { profile: { bundles } }
+  }, null, 2) + '\n', 'utf8');
+  return dir;
+}
 
-  const second = registerInManifest(profileDir, plugin);
-  assert.deepStrictEqual(second, { changed: false, addedDependency: false, addedBundle: false });
+function installMarket(dir) {
+  const market = path.join(dir, 'node_modules', 'dshmarket');
+  fs.mkdirSync(market, { recursive: true });
+  fs.writeFileSync(path.join(market, 'package.json'), JSON.stringify({ name: 'dshmarket', version: '1.84.1' }));
+}
 
-  const manifest = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
-  assert.strictEqual(manifest.dependencies['tinypelican-dsh-market'], plugin.spec);
-  assert.strictEqual(manifest.dependencies.dshmarket, '^1.66.47', '用户已有的依赖不能被改动');
-  assert.deepStrictEqual(manifest.dsh.profile.bundles, [
-    '@deepseek-ai/dsh-base',
-    '@deepseek-ai/dsh-web-app',
-    'dshmarket',
-    'tinypelican-dsh-market'
-  ]);
+// 模拟 DSH 的 `dsh plugin add`：初始化 profile、把包装进 node_modules、登记 bundle。
+function fakeAdd(options, { calls = [] } = {}) {
+  calls.push(options);
+  const dir = profileDirOf(options.home, options.profile);
+  if (!fs.existsSync(path.join(dir, 'package.json'))) writeProfile(options.home);
+  installMarket(dir);
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  manifest.dependencies.dshmarket = '^1.84.1';
+  manifest.dsh.profile.bundles.push('dshmarket');
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  return { ok: true, status: 0, output: '' };
+}
+
+test('缺 dshmarket 时用 dsh plugin add 从 npm 安装，第二次启动不再安装', (context) => {
+  const home = tempHome();
+  context.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = writeProfile(home);
+  const calls = [];
+  const addPackage = (options) => fakeAdd(options, { calls });
+  const install = () => { throw new Error('本地插件已直接落盘，不应触发 pnpm install'); };
+
+  const first = ensureBundledPlugins({ home, contentRoot: ROOT, dshBin: process.execPath, addPackage, install });
+  assert.strictEqual(first.ok, true, first.errors.join('\n'));
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].spec, `dshmarket@${REGISTRY_PLUGINS.find((p) => p.name === 'dshmarket').spec}`);
+  assert.ok(resolvable(dir, 'dshmarket'), '安装后 profile 里应能解析到 dshmarket');
+  assert.ok(first.applied.some((line) => line.includes('dsh plugin add')));
+
+  const second = ensureBundledPlugins({ home, contentRoot: ROOT, dshBin: process.execPath, addPackage, install });
+  assert.strictEqual(second.ok, true, second.errors.join('\n'));
+  assert.strictEqual(calls.length, 1, '已经能解析时不应再次安装');
+  assert.ok(second.skipped.some((line) => line.includes('dshmarket')));
 });
 
-test('registerInManifest 保留用户自己换过的来源', () => {
-  const { profileDir } = tempProfile();
-  registerInManifest(profileDir, { name: 'tinypelican-dsh-market', spec: 'file:./plugins/tinypelican-dsh-market' });
-  // 用户后来自行改了依赖（例如换成 npm 上同名包），再次自举不能覆盖它
-  const manifest = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
-  manifest.dependencies['tinypelican-dsh-market'] = '^0.9.0';
-  fs.writeFileSync(path.join(profileDir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-
-  const again = registerInManifest(profileDir, { name: 'tinypelican-dsh-market', spec: 'file:./plugins/tinypelican-dsh-market' });
-  assert.strictEqual(again.addedDependency, false);
-  const after = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
-  assert.strictEqual(after.dependencies['tinypelican-dsh-market'], '^0.9.0');
+test('profile 不存在时由 dsh plugin add 先初始化，再登记随包本地插件', (context) => {
+  const home = tempHome();
+  context.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const calls = [];
+  const installCalls = [];
+  const result = ensureBundledPlugins({
+    home,
+    contentRoot: ROOT,
+    dshBin: process.execPath,
+    addPackage: (options) => fakeAdd(options, { calls }),
+    install: (options) => { installCalls.push(options); return { ok: true, status: 0, output: '' }; }
+  });
+  assert.strictEqual(result.ok, true, result.errors.join('\n'));
+  const dir = profileDirOf(home);
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.strictEqual(manifest.dependencies.dshmarket, '^1.84.1');
+  assert.ok(manifest.dependencies['tinypelican-dsh-market'].startsWith('file:./plugins/'));
+  assert.ok(manifest.dsh.profile.bundles.includes('tinypelican-dsh-market'));
+  assert.ok(fs.existsSync(path.join(dir, 'plugins', 'tinypelican-dsh-market', 'cordis.patch.yml')));
+  assert.ok(fs.existsSync(path.join(dir, 'node_modules', 'tinypelican-dsh-market', 'lib', 'index.js')));
 });
 
-test('required profile packages restore a missing market dependency and bundle', () => {
-  const { profileDir } = tempProfile();
-  const manifest = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
-  delete manifest.dependencies.dshmarket;
-  manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter((name) => name !== 'dshmarket');
-  fs.writeFileSync(path.join(profileDir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-
-  const market = REQUIRED_PROFILE_PACKAGES.find((entry) => entry.name === 'dshmarket');
-  assert.ok(market);
-  const result = registerInManifest(profileDir, market);
-  assert.deepStrictEqual(result, { changed: true, addedDependency: true, addedBundle: true });
-  const restored = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
-  assert.strictEqual(restored.dependencies.dshmarket, '^1.66.47');
-  assert.ok(restored.dsh.profile.bundles.includes('dshmarket'));
+test('安装失败只记错误、不抛异常，也不影响本地插件之外的流程', (context) => {
+  const home = tempHome();
+  context.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const result = ensureBundledPlugins({
+    home,
+    contentRoot: ROOT,
+    dshBin: process.execPath,
+    addPackage: () => ({ ok: false, status: 1, output: 'ERR_PNPM_FETCH_404  dshmarket' }),
+    install: () => ({ ok: true, status: 0, output: '' })
+  });
+  assert.strictEqual(result.ok, false);
+  assert.ok(result.errors.some((line) => line.includes('dsh plugin add 失败')));
+  assert.ok(result.skipped.some((line) => line.includes('profile')), 'profile 没生成时应说明下次再登记');
 });
 
-test('profile 尚未生成时安静跳过，不报错', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-noprofile-'));
-  const result = ensureBundledPlugins({ home, contentRoot: ROOT, dshBin: 'unused' });
-  assert.strictEqual(result.ok, true);
-  assert.deepStrictEqual(result.errors, []);
-  assert.deepStrictEqual(result.applied, []);
-  assert.ok(result.skipped.some((line) => line.includes('profile')));
+test('用户自己改过本地插件依赖时，走 dsh plugin install 建链接', (context) => {
+  const home = tempHome();
+  context.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = writeProfile(home, {
+    dependencies: { dshmarket: '^1.84.1', 'tinypelican-dsh-market': '^0.9.0' }
+  });
+  installMarket(dir);
+  const installCalls = [];
+  const result = ensureBundledPlugins({
+    home,
+    contentRoot: ROOT,
+    dshBin: process.execPath,
+    addPackage: () => { throw new Error('已经能解析到 dshmarket，不应再装'); },
+    install: (options) => { installCalls.push(options); return { ok: true, status: 0, output: '' }; }
+  });
+  assert.strictEqual(result.ok, true, result.errors.join('\n'));
+  assert.strictEqual(installCalls.length, 1);
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.strictEqual(manifest.dependencies['tinypelican-dsh-market'], '^0.9.0', '用户已换的来源不能被覆盖');
+});
+
+test('registerInManifest 增补依赖与 bundle，第二次是空操作', () => {
+  const home = tempHome();
+  try {
+    const dir = writeProfile(home);
+    const plugin = { name: 'tinypelican-dsh-market', spec: 'file:./plugins/tinypelican-dsh-market' };
+    const first = registerInManifest(dir, plugin);
+    assert.deepStrictEqual(first, { changed: true, addedDependency: true, addedBundle: true });
+    const second = registerInManifest(dir, plugin);
+    assert.deepStrictEqual(second, { changed: false, addedDependency: false, addedBundle: false });
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    assert.strictEqual(manifest.dependencies[plugin.name], plugin.spec);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('随包插件源码齐全（package.json / 补丁 / host 半 / client 半）', () => {
@@ -125,12 +168,7 @@ test('随包插件源码齐全（package.json / 补丁 / host 半 / client 半�
 
 test('plugin-market dialog is mounted outside the add-plugin menu lifecycle', () => {
   const source = fs.readFileSync(path.join(
-    ROOT,
-    'agent',
-    'dsh-plugins',
-    'tinypelican-market',
-    'client',
-    'client.js'
+    ROOT, 'agent', 'dsh-plugins', 'tinypelican-market', 'client', 'client.js'
   ), 'utf8');
   const overlayStart = source.indexOf('function MarketOverlayHost');
   const menuStart = source.indexOf('function InstallFromMarketItem');
@@ -141,7 +179,8 @@ test('plugin-market dialog is mounted outside the add-plugin menu lifecycle', ()
   assert.doesNotMatch(source.slice(menuStart, exportsStart), /MarketDialog/);
 });
 
-test('copyTree 跳过开发期目录，只写真正变了的文件', () => {  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-src-'));
+test('copyTree 跳过开发期目录，只写真变了的文件', () => {
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-src-'));
   fs.mkdirSync(path.join(src, 'src'), { recursive: true });
   fs.mkdirSync(path.join(src, 'lib'), { recursive: true });
   fs.writeFileSync(path.join(src, 'lib', 'index.js'), 'ok', 'utf8');
@@ -161,76 +200,3 @@ test('copyTree 跳过开发期目录，只写真正变了的文件', () => {  co
   assert.deepStrictEqual(third, { files: 1, changed: true });
   assert.strictEqual(fs.readFileSync(path.join(dst, 'lib', 'index.js'), 'utf8'), 'changed');
 });
-
-// ── 安装作用域：DSH 只认 @deepseek-ai/dsh 自己的依赖图 ─────────────────────
-function fakeVendor({ marketVersion = '1.66.47', dshDeps = {} } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-vendor-'));
-  const vendor = path.join(root, 'vendor', 'node_modules');
-  const market = path.join(vendor, 'dshmarket');
-  fs.mkdirSync(market, { recursive: true });
-  fs.writeFileSync(path.join(market, 'package.json'), JSON.stringify({ name: 'dshmarket', version: marketVersion }, null, 2));
-  const dshDir = path.join(vendor, '@deepseek-ai', 'dsh');
-  fs.mkdirSync(path.join(dshDir, 'lib'), { recursive: true });
-  fs.writeFileSync(path.join(dshDir, 'lib', 'bin.js'), '// fixture\n');
-  fs.writeFileSync(path.join(dshDir, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.1-rc.2', dependencies: dshDeps }, null, 2) + '\n');
-  return { root, dshBin: path.join(dshDir, 'lib', 'bin.js'), manifest: path.join(dshDir, 'package.json') };
-}
-
-test('把随包市场包写进内置 DSH 的 dependencies，第二次为空操作', (context) => {
-  const { root, dshBin, manifest } = fakeVendor({ dshDeps: { '@deepseek-ai/dsh-base': '^0.2.1' } });
-  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
-
-  const first = ensureInstallationDependencies({ dshBin });
-  assert.strictEqual(first.error, '');
-  assert.strictEqual(first.changed, true);
-  assert.deepStrictEqual(first.added, ['dshmarket']);
-
-  const onDisk = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-  assert.strictEqual(onDisk.dependencies.dshmarket, '1.66.47', '写随包实际版本，而不是 profile 里的 ^range');
-  assert.strictEqual(onDisk.dependencies['@deepseek-ai/dsh-base'], '^0.2.1', '原有依赖不能被动');
-
-  const second = ensureInstallationDependencies({ dshBin });
-  assert.strictEqual(second.changed, false, '已经认领过就不再写盘');
-});
-
-test('内置 DSH 清单带 BOM 也能读，写回时不带 BOM', (context) => {
-  const { root, dshBin, manifest } = fakeVendor();
-  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const text = fs.readFileSync(manifest, 'utf8');
-  fs.writeFileSync(manifest, '\uFEFF' + text, 'utf8');
-
-  const result = ensureInstallationDependencies({ dshBin });
-  assert.strictEqual(result.error, '', '带 BOM 不该被当成读不到');
-  assert.strictEqual(result.changed, true);
-  const bytes = fs.readFileSync(manifest);
-  assert.notDeepStrictEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], '写回必须是纯 UTF-8（DSH 用 JSON.parse 读）');
-  assert.strictEqual(JSON.parse(bytes.toString('utf8')).dependencies.dshmarket, '1.66.47');
-});
-
-test('DSH 清单不可写时如实报错，不抛异常', (context) => {
-  const { root, dshBin } = fakeVendor();
-  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const manifestDir = path.dirname(dshBin);
-  const manifest = path.join(manifestDir, '..', 'package.json');
-  fs.rmSync(manifest);
-  fs.mkdirSync(manifest); // 用目录占住路径，写入必然失败
-
-  const result = ensureInstallationDependencies({ dshBin });
-  assert.ok(result.error);
-  assert.strictEqual(result.changed, false);
-});
-
-test('自举时先认领市场包，即使 profile 还没生成', () => {
-  const { root, dshBin, manifest } = fakeVendor();
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-noprofile2-'));
-  try {
-    const result = ensureBundledPlugins({ home, contentRoot: ROOT, dshBin });
-    assert.strictEqual(result.ok, true, result.errors.join('\n'));
-    assert.ok(result.applied.some((line) => line.includes('认领')), '应记录认领动作');
-    assert.strictEqual(JSON.parse(fs.readFileSync(manifest, 'utf8')).dependencies.dshmarket, '1.66.47');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-

@@ -169,7 +169,7 @@ function render(s, pending) {
 
   const contact = (pending && pending.contact) || (s && s.contact) || '';
   const sourceMessage = (pending && pending.sourceMessage) || (s && s.sourceMessage) || '';
-  const sourceIsSelf = pending ? !!pending.sourceIsSelf : !!(s && s.sourceIsSelf);
+  const sourceIsSelf = pending ? pending.sourceIsSelf : s?.sourceIsSelf;
   const newTopic = !!((pending && pending.topic) || (s && s.mode === 'new_topic'));
   const hint = (s && s.hint) || '';
   const inSequence = !!(s && s.activePlan && !pending);
@@ -187,7 +187,7 @@ function render(s, pending) {
     ),
     el('div', {
       class: 'source',
-      text: (newTopic ? '参考最近聊天：' : (sourceIsSelf ? '你最后说：' : '对方最后说：')) + sourceMessage
+      text: (newTopic ? '参考最近聊天：' : (sourceIsSelf === true ? '你最后说：' : sourceIsSelf === false ? '对方最后说：' : '最近一条：')) + sourceMessage
     })
   );
 

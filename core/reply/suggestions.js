@@ -22,6 +22,7 @@ function clampInt(value, min, max, fallback) {
 // 免得下游（提示词）读错字段把「谁说的」丢掉。
 function normalizeMessage(m) {
   return {
+    isOwner: m?.isOwner,
     name: String((m && (m.name || m.sender || m.senderName)) || ''),
     ts: String((m && (m.ts || m.timestamp)) || ''),
     type: String((m && m.type) || 'text'),
@@ -89,11 +90,11 @@ function canSuggest({ contact, cfg }) {
   return true;
 }
 
-function historicalContext(contact, latestText, limit = 8) {
+function historicalContext(contact, latestText, limit = 8, config) {
   const terms = String(latestText || '').match(/[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{3,}/g) || [];
   const unique = [...new Set(terms)].slice(0, 4);
   const rows = [];
-  for (const term of unique) rows.push(...chatDb.searchMessages(term, { contact, limit: 3 }));
+  for (const term of unique) rows.push(...chatDb.searchMessages(term, { contact, limit: 3, config }));
   const seen = new Set();
   return rows
     .filter((row) => {
@@ -203,7 +204,7 @@ async function generateReplySuggestions({
       return { ok: false, error: '未启用回复建议或没有识别到联系人' };
     }
     const maxHistory = clampInt(rs.maxHistoryMessages, 6, 40, 16);
-    const doc = chatDb.contactContext(contact, { limit: maxHistory, hotOnly: true });
+    const doc = chatDb.contactContext(contact, { limit: maxHistory, hotOnly: true, config: cfg });
     if (!doc) {
       store.invalidate();
       return { ok: false, error: '没有找到该联系人的聊天记录' };
@@ -216,7 +217,7 @@ async function generateReplySuggestions({
 
     const selfNicknames = Array.isArray(cfg.selfNicknames) ? cfg.selfNicknames : [];
     const userPersona = typeof cfg.userPersona === 'string' ? cfg.userPersona.trim() : '';
-    const isSelf = selfNicknames.includes(latest.name) || (selfNicknames.length === 0 && latest.name === '我');
+    const isSelf = latest.isOwner;
     // 消息指纹：联系人 + 发送者 + 时间 + 类型 + 内容
     const fingerprint = [contact, latest.name, latest.ts, latest.type, latest.content].join('|');
 
@@ -239,7 +240,7 @@ async function generateReplySuggestions({
       socialGoal,
       mode: 'reply',
       history: (doc.recentMessages || []).slice(-maxHistory).map(normalizeMessage),
-      olderConversationContext: historicalContext(contact, latest.content, rs.maxHistoricalMessages || 8),
+      olderConversationContext: historicalContext(contact, latest.content, rs.maxHistoricalMessages || 8, cfg),
       latestMessage: {
         text: latest.content,
         speaker: latest.name,
@@ -253,7 +254,7 @@ async function generateReplySuggestions({
     };
   }
 
-  const latestContext = chatDb.contactContext(ctx.contact, { limit: clampInt(rs.maxHistoryMessages, 6, 40, 24), hotOnly: true });
+  const latestContext = chatDb.contactContext(ctx.contact, { limit: clampInt(rs.maxHistoryMessages, 6, 40, 24), hotOnly: true, config: cfg });
   if (latestContext) {
     ctx.profile = latestContext.profile;
     ctx.socialGoal = latestContext.socialGoal;
@@ -282,7 +283,7 @@ async function generateReplySuggestions({
     contact: ctx.contact,
     sourceMessage: ctx.latestMessage?.text || '',
     sourceSpeaker: ctx.latestMessage?.speaker || '',
-    sourceIsSelf: !!ctx.latestMessage?.isSelf,
+    sourceIsSelf: ctx.latestMessage?.isSelf ?? null,
     mode: deep ? 'deep' : 'fast',
     topic: ctx.mode === 'new_topic',
     direction: ctx.topicDirection,
@@ -335,7 +336,7 @@ async function generateReplySuggestions({
       contact: ctx.contact,
       sourceMessage: ctx.latestMessage.text,
       sourceSpeaker: ctx.latestMessage.speaker,
-      sourceIsSelf: !!ctx.latestMessage.isSelf,
+      sourceIsSelf: ctx.latestMessage.isSelf ?? null,
       sourceFingerprint: ctx.sourceFingerprint,
       mode: ctx.mode || 'reply',
       direction: ctx.topicDirection,
@@ -377,7 +378,7 @@ async function regenerateRemaining({ deep = false, config = null } = {}) {
 
   const lim = limitsFor(rs, deep);
   const sent = (active.sent || []).slice();
-  const latest = chatDb.contactContext(s.contact, { limit: 24, hotOnly: true }) || {};
+  const latest = chatDb.contactContext(s.contact, { limit: 24, hotOnly: true, config: cfg }) || {};
   const context = { ...s.context, profile: latest.profile || {}, remark: latest.remark || '', socialGoal: latest.socialGoal || '', deep: !!deep, userPersona: deep ? String(cfg.userPersona || '') : '', chatSummary: deep ? latest.chatSummary || {} : {} };
   // 已经试过的「剩下的几条」也算不要重复
   const avoid = [...(active.avoid || []), active.remaining.join(' / ')].filter(Boolean);

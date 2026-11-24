@@ -22,7 +22,7 @@ function formatNow(date = new Date()) {
 }
 
 function formatMessages(msgs) {
-  return (msgs || []).map((m) => `${m.ts} ${m.name}: ${m.content}`).join('\n');
+  return (msgs || []).map((m) => `${m.ts} ${m.speakerRole || '身份未确认'} ${m.name}: ${JSON.stringify(m.content)}`).join('\n');
 }
 
 // 取该批次之前的一段消息当背景：只看新增消息时，模型无法知道「后来已经做完了」。

@@ -35,13 +35,21 @@ module.exports = (router, ctx) => {
       const parsed = parseAny(String(body.text || ''), filename);
       if (!parsed.messages.length) return ctx.json(res, 400, { error: '未识别到聊天消息，请检查文件格式或重新批量复制微信消息' });
       const cfg = loadConfig();
-      const owners = [...new Set([...(cfg.selfNicknames || []), ...(parsed.ownerNames || []), nickname].filter(Boolean))];
-      const contact = getBatchContact(parsed.messages, owners) || parsed.contactHint;
-      if (!contact || owners.includes(contact)) return ctx.json(res, 400, { error: '无法确定聊天对象，请填写正确的本人昵称，并导入与同一个对象的聊天记录' });
+      const nicknames = nickname.split(/[,，;；\n]+/).map(name => name.trim()).filter(Boolean);
+      const owners = [...new Set([...(cfg.selfNicknames || []), ...(parsed.ownerNames || []), ...nicknames].filter(Boolean))];
+      const identifiedPeer = parsed.messages.find(message => message.isOwner === false);
+      const contact = identifiedPeer?.name || getBatchContact(parsed.messages, owners) || parsed.contactHint;
+      if (!contact || (!identifiedPeer && owners.includes(contact))) return ctx.json(res, 400, { error: '无法确定聊天对象，请填写正确的本人昵称，并导入与同一个对象的聊天记录' });
       const current = readJson(getPaths().config, {});
       writeJson(getPaths().config, { ...current, selfNicknames: owners });
       ctx.config = loadConfig();
-      const added = chatDb.ingestMessages(contact, parsed.messages);
+      const messages = parsed.messages.map(message => {
+        if (typeof message.isOwner === 'boolean' || !nicknames.length) return message;
+        if (nicknames.includes(message.name)) return { ...message, isOwner: true };
+        if (message.name === contact) return { ...message, isOwner: false };
+        return message;
+      });
+      const added = chatDb.ingestMessages(contact, messages);
       return ctx.json(res, 200, { ok: true, contacts: { [contact]: added }, added, messages: parsed.messages.length, format: parsed.format });
     } catch (error) {
       return ctx.json(res, 400, { error: error.message || '导入失败，请检查聊天格式' });

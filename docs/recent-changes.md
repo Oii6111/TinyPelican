@@ -1,5 +1,13 @@
 # 近期功能更新
 
+## 市场插件改为 DSH 内置 npm 安装（2026-11-25）
+
+- 安装包不再内置 `dshmarket` 离线副本；`packaging/vendor` 改为内置 `pnpm@12.23.0`，随包插件只剩入口插件 `tinypelican-dsh-market`。
+- 首次启动由 `core/agent/dsh-bundled-plugins.js` 调 `dsh plugin --profile web add dshmarket@^1.84.1`：DSH 自己初始化 profile、用 pnpm 从 npm 安装、做兼容性检查并自动登记 bundle；profile 里已能解析就不再执行，用户在「插件」页里升级 / 换源的结果不会被覆盖。
+- `core/agent/dsh-client.js` 的 `buildDshEnv()` 与 `scripts/start-dsh.js` 把随包 `vendor/node_modules/.bin` 放进 PATH，用户机器无需另装 pnpm。
+- 构建流程去掉了 `scripts/patch-vendor-dsh.js` 这一步（文件保留为 deprecated 提示）；`build-installer.ps1` 改为校验随包 pnpm 是否存在。
+- 实测：全新 `DSH_HOME` 首启安装 dshmarket 1.84.1（pnpm 12.23.0，约 6 秒），再次启动直接跳过；随后 `dsh web` 启动无插件告警，HTTP 401（鉴权正常）。
+
 ## 修复安装包启动时的 dsh-market 告警（2026-11-04）
 
 - 现象：装完包启动 DSH 报 `dsh: warning: 1 entry did not activate` / `dsh-market (dshmarket): Cannot find package 'dshmarket'`，侧栏少一个插件市场入口。

@@ -5,8 +5,8 @@ export function mount(container) {
   empty(container);
   container.className = 'view padless dsh-chat-view';
 
-  const frame = el('iframe', { class: 'dsh-chat-frame', title: 'AI 教练对话', referrerpolicy: 'no-referrer', hidden: true });
-  const title = el('strong', { text: '正在连接 AI 教练…' });
+  const frame = el('iframe', { class: 'dsh-chat-frame', title: 'AI 情感大师对话', referrerpolicy: 'no-referrer', hidden: true });
+  const title = el('strong', { text: '正在连接 AI 情感大师…' });
   const detail = el('p', { text: '首次启动可能需要一些时间，准备完成后自动显示对话。' });
   const retry = el('button', { class: 'btn', text: '重新连接', hidden: true, onclick: connect });
   const status = el('div', { class: 'dsh-chat-status', role: 'status', 'aria-live': 'polite' }, title, detail, retry);
@@ -19,20 +19,27 @@ export function mount(container) {
   let pendingDraft = '';
   let visible = false;
   let pendingContact = '';
+  let pendingSessionId = '';
+  let pendingWorkspaceId = '';
   let selectingContact = false;
 
   async function applyContact() {
     const bridge = frame.contentWindow?.__TP_EMBED__;
     if (!visible || !pendingContact || selectingContact || !bridge?.selectCoachContact) return;
     const name = pendingContact;
+    const sessionId = pendingSessionId;
+    if (sessionId && !bridge.openCoachSession) return;
     selectingContact = true;
     try {
-      if (await bridge.selectCoachContact(name)) {
-        if (pendingContact === name) pendingContact = '';
+      if (await (sessionId ? bridge.openCoachSession(name, sessionId, pendingWorkspaceId) : bridge.selectCoachContact(name))) {
+        if (pendingContact === name && pendingSessionId === sessionId) {
+          pendingContact = '';
+          pendingSessionId = '';
+        }
       }
     } finally {
       selectingContact = false;
-      if (pendingContact && pendingContact !== name) applyContact();
+      if (pendingContact && (pendingContact !== name || pendingSessionId !== sessionId)) applyContact();
       else applyDraft();
     }
   }
@@ -52,7 +59,7 @@ export function mount(container) {
     initialized = false;
     frame.hidden = true;
     status.hidden = false;
-    title.textContent = '暂时无法打开 AI 教练';
+    title.textContent = '暂时无法打开 AI 情感大师';
     detail.textContent = message;
     retry.hidden = false;
     sidebar?.dispatchEvent(new CustomEvent('dsh-sidebar-error', { detail: message }));
@@ -82,7 +89,7 @@ export function mount(container) {
     status.hidden = false;
     retry.hidden = true;
     frame.hidden = true;
-    title.textContent = '正在连接 AI 教练…';
+    title.textContent = '正在连接 AI 情感大师…';
     detail.textContent = '首次启动可能需要一些时间，准备完成后自动显示对话。';
     try {
       const connection = await api.agent.webui();
@@ -98,6 +105,7 @@ export function mount(container) {
   }
 
   return {
+    connect() { if (!initialized) connect(); },
     show() {
       visible = true;
       if (!initialized) connect();
@@ -105,7 +113,9 @@ export function mount(container) {
       api.unread.read().catch(() => {});
     },
     setDraft(text) { pendingDraft = text; applyDraft(); },
-    setContact(name) { pendingContact = name; applyContact(); },
-    hide() { visible = false; pendingDraft = ''; pendingContact = ''; }
+    setContact(name) { pendingContact = name; pendingSessionId = ''; applyContact(); },
+    openSession(name, sessionId, workspaceId = '') { pendingDraft = ''; pendingContact = name; pendingSessionId = sessionId; pendingWorkspaceId = workspaceId; applyContact(); },
+    cancelPending() { pendingDraft = ''; pendingContact = ''; pendingSessionId = ''; },
+    hide() { visible = false; pendingDraft = ''; pendingContact = ''; pendingSessionId = ''; }
   };
 }

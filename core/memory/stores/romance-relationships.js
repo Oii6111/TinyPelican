@@ -65,4 +65,11 @@ function setPrimary(id) {
   return get(id);
 }
 
-module.exports = { list, get, create, update, remove, setPrimary };
+function ensureForContact(contactName) {
+  const name = String(contactName || '').trim();
+  if (!name || name === 'inbox' || /未归属/.test(name)) return null;
+  return readAll().relationships.find(item => item.contactName === name)
+    || create({ contactName: name, type: '待了解', stage: '待分析', status: '待分析' });
+}
+
+module.exports = { list, get, create, update, remove, setPrimary, ensureForContact };

@@ -63,7 +63,7 @@ function transformModule(source) {
   }
   if (source.includes('id: "@deepseek-ai/dsh-client-ui-workspace"')) {
     const anchor = 'const uiWorkspace = new UiWorkspaceService(ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify);';
-    result = replaceRequired(result, anchor, anchor + '\nwindow.__TP_EMBED__.bindCoachWorkspace(uiWorkspace, workspaces);');
+    result = replaceRequired(result, anchor, anchor + '\nwindow.__TP_EMBED__.bindCoachWorkspace(uiWorkspace, workspaces, sessions);');
     result = replaceRequired(result, '}, WorkspaceBrowser));', '}, window.__TP_EMBED__.wrapContactBrowser(WorkspaceBrowser, react)));');
     result = replaceRequired(result, '}, WorkspacePicker));', '}, window.__TP_EMBED__.contactPicker(react)));');
     result = replaceRequired(result, 'actions: group.workspaceId === void 0 ? void 0 : {', 'actions: true ? void 0 : {');
@@ -90,6 +90,10 @@ function transformModule(source) {
     result = replaceRequired(result, '"chat.deepDiving": "Deep diving"', '"chat.deepDiving": "TinyPelican is thinking…"');
     result = replaceRequired(result, '"chat.deepDivingFor": "深度求索中，用时 {duration} ···"', '"chat.deepDivingFor": "小鹈鹕正在思考，用时 {duration} ···"');
     result = replaceRequired(result, '"chat.deepDivingFor": "Deep diving for {duration} ···"', '"chat.deepDivingFor": "TinyPelican is thinking for {duration} ···"');
+  }
+  if (source.includes('id: "@deepseek-ai/dsh-client-ui-plugin-manager"')) {
+    result = replaceRequired(result, '}, PluginManagerPage);', '}, PluginManagerPage);\nyield window.__TP_EMBED__.bindPluginPanel(ctx.layout);');
+    result = replaceRequired(result, '(0, react_dom.createPortal)((0, react_jsx_runtime.jsxs)("fieldset",', 'window.__TP_EMBED__.portal(react_dom.createPortal, (0, react_jsx_runtime.jsxs)("fieldset",');
   }
   if (source.includes('id: "@deepseek-ai/dsh-client-ui-settings-general"')) {
     result = replaceRequired(result, 'function apply(ctx) {', 'function apply(ctx) {\nctx.effect(() => ctx.slots.onEntryError((key, entry) => { if (key === "settings.section") window.__TP_EMBED__.settingsError(entry.options.id); }));');

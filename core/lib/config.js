@@ -8,7 +8,7 @@ const { getPaths } = require('./paths');
 const DEFAULTS = {
   selfNicknames: [],
   userPersona: '',
-  profileAutoUpdate: { enabled: false, days: 7, scope: 'important' },
+  profileAutoUpdate: { enabled: true, days: 7, scope: 'all' },
   webSearch: {
     enabled: false, provider: 'searxng', fallback: '', timeoutMs: 45000, maxResults: 6,
     searxng: { baseUrl: '' },
@@ -104,7 +104,7 @@ const DEFAULTS = {
     level: 'L2'
   },
   capture: {
-    enabled: false,
+    enabled: true,
     replySuggestions: {
       enabled: true,
       optionCount: 3,

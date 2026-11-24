@@ -1,36 +1,35 @@
-# 随包插件依赖
+# 随包插件与插件安装
 
-Windows 安装包必须同时包含市场入口 `agent/dsh-plugins/tinypelican-market` 和 `packaging/vendor/node_modules/dshmarket` 及其运行依赖。仅在 web profile 的 `bundles` 中登记 `dshmarket`，不会安装这个包。
+安装包里有两种「随包」：
 
-`packaging/vendor/package.json` 固定市场版本，构建前通过 `npm install --prefix packaging/vendor` 准备依赖。即使使用 `-SkipVendorInstall`，构建脚本也会检查市场清单、后端入口、前端入口和 bundle 补丁，缺失时终止构建。
+1. **市场入口插件** `agent/dsh-plugins/tinypelican-market`：源码随包发出，复制进 `$DSH_HOME/profiles/web/plugins/`，以 `file:` 依赖登记进 profile，再用 DSH 自己的 `dsh plugin install` 建链接。
+2. **市场本体 `dshmarket`**：**不随包带离线副本**。首次启动时由 DSH 自己的插件安装从 npm 拉取：
 
-## 为什么光有 vendor 目录还不够
+   ```
+   dsh plugin --profile web add dshmarket@^1.84.1
+   ```
 
-DSH 给 profile 做模块解析时是「两段式」，但**安装作用域不是「安装目录里有什么」**，而是顺着 `@deepseek-ai/dsh` 自己的 `dependencies` 走一遍依赖图
-（`dsh-app-boot` 的 `collectInstallationScopePackages`）。`dshmarket` 只是被放在 `vendor/node_modules` 里当邻居、并不在那张图里，
-于是 profile 的 `bundles` 一登记就解析不到，DSH 启动报：
+   `dsh plugin` 就是 DSH 内置的插件安装方式：它会初始化 profile、调用 pnpm、对插件做 DSH 版本兼容性检查，并把带 `dsh.bundle` 的包自动登记成 profile 的一层。之后用户可以在「插件」页里正常升级 / 停用，小鹈鹕不会再覆盖用户的选择（profile 里已能解析就不再执行安装）。
 
-```
-dsh: warning: 1 entry did not activate
-dsh-market (dshmarket): failed to import: Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'dshmarket'
-  imported from C:\Users\<用户>\AppData\Roaming\xiaotihu\dsh-home\profiles\web\
-```
+## pnpm 为什么随包
 
-所以必须把随包市场包写进**内置 DSH 的 `dependencies`**：
+`dsh plugin` 把参数转发给 PATH 上的 `pnpm`，而 DSH 自己不携带 pnpm。安装包因此在 `packaging/vendor` 里内置 `pnpm`（`packaging/vendor/node_modules/.bin/pnpm.cmd`），并由下面两处把它放进 DSH 子进程的 PATH 最前面：
 
-- 构建时：`scripts/patch-vendor-dsh.js`（`build-installer.ps1` 会调用）→ 写进 `packaging/vendor/node_modules/@deepseek-ai/dsh/package.json`；
-- 运行期：`ensureBundledPlugins()` 启动 DSH 前再修一次（`ensureInstallationDependencies`），幂等；
-  已装好的旧版本会在下次启动时自愈，不需要重装。
+- `core/agent/dsh-client.js` 的 `buildDshEnv()`（`withVendorBin`）——应用内拉起 DSH 时；
+- `scripts/start-dsh.js` 的 `ownLaunch()`——手工排障启动时。
 
-写回一律是**无 BOM 的 UTF-8**：DSH 用 `JSON.parse` 读这份清单，带 BOM 会直接启动失败。
+构建脚本 `scripts/build-installer.ps1` 会校验这份 pnpm 存在；缺失直接终止构建（`-SkipVendorInstall` 也一样）。
 
-## 其它约定
+## 首次启动与离线
 
-启动时，市场依赖由内置 DSH 的安装作用域提供，不需要在用户电脑上再次联网安装。小鹈鹕自己的市场入口从随包源码复制到 profile 的 `node_modules`。用户为入口指定的其他依赖来源继续使用原安装流程。
+- 首次启动时 `ensureBundledPlugins()` 在拉起 DSH web 之前执行 `dsh plugin add`，需要一次 npm registry 访问；装好后 profile 里已有 `dshmarket`，后续启动直接跳过。
+- 安装失败（离线、registry 被墙、代理错误）只记一条 `warn` 日志，核心和其它页面照常；下次启动会再试。
+- 用户在「插件」页里自己装 / 升级 / 停用 `dshmarket` 的结果会被保留：只在 profile 的 `node_modules` 解析不到时才安装。
 
-安装目录不可写（例如装到受保护路径）时，依赖修补会失败并记一条 `warn` 日志，市场入口不出现，其它功能照常。
+## 约定
 
-验证：
-
-- `node --test tests/dsh-bundled-plugins.test.js` 覆盖认领逻辑（幂等、BOM、不可写、profile 未生成时的顺序）；
-- 端到端复现：把 `app/dist/win-unpacked/resources/content` 当成安装目录，用全新 `DSH_HOME` 起一次 DSH 即可看到告警；跑一次自举后再起，告警消失。
+- 本地插件复制时跳过 `node_modules` / `src` / `test(s)` 等开发期目录；只写真正变化的文件。
+- 失败一律不影响启动，只打日志。
+- 验证：
+  - `node --test tests/dsh-bundled-plugins.test.js` 覆盖「缺就装、已有不动、安装失败不抛、本地插件复制」；
+  - 端到端：全新 `DSH_HOME` 起一次内置 DSH，日志应出现 `dshmarket: 已通过 dsh plugin add 从 npm 安装`；再起一次应出现 `dshmarket: 已就绪`。

@@ -8,10 +8,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { transformHtml, transformScript } = require('../core/agent/dsh-embed');
 const { createDshProxy } = require('../core/api/dsh-proxy');
+const vendorRoot = path.join(__dirname, '../packaging/vendor/node_modules/@deepseek-ai');
 
 test('embedded layout adapts the installed DSH batch without replacing other plugin registrations', () => {
   const names = ['dsh-client-ui-layout', 'dsh-client-ui-sidebar', 'dsh-client-ui-brand-official', 'dsh-client-ui-conversation', 'dsh-client-ui-settings-general', 'dsh-client-ui-theme', 'dsh-client-ui-open-in-app', 'dsh-client-ui-chat'];
-  const sources = names.map(name => fs.readFileSync(path.join(__dirname, '../node_modules/@deepseek-ai', name, 'lib/client.js'), 'utf8'));
+  const sources = names.map(name => fs.readFileSync(path.join(vendorRoot, name, 'lib/client.js'), 'utf8'));
   const source = transformScript(sources.join('\n'));
   new vm.Script(source);
   assert.match(source, /hasSidebar\(\) \? 0/);
@@ -36,6 +37,15 @@ test('embedded layout adapts the installed DSH batch without replacing other plu
   } } } });
   assert.deepEqual(registrations, ['conversation.hero.brand.mark', 'sidebar.brand.mark', 'sidebar.brand.name']);
   assert.throws(() => transformScript(sources[0].replace('}, AppFrame);', '}, ChangedFrame);')), /不兼容/);
+});
+
+test('the bundled DSH manager keeps its native registration and exposes its panel to the dashboard', () => {
+  const bundle = fs.readFileSync(path.join(vendorRoot, 'dsh-client-ui-plugin-manager/lib/client.js'), 'utf8');
+  const script = transformScript(bundle);
+  new vm.Script(script);
+  assert.match(script, /PluginManagerPage\);\s+yield window\.__TP_EMBED__\.bindPluginPanel\(ctx\.layout\)/);
+  assert.match(script, /portal\(react_dom\.createPortal/);
+  assert.match(script, /openInstall: props\.openInstall/);
 });
 
 test('embedded HTML retains module loading while replacing product branding and paths', () => {
@@ -65,7 +75,7 @@ test('portal adaptation preserves minified dollar identifiers in the shell', () 
 // 下面这条是白标的**上游哨兵**：那几处"尽力而为"的改写（不抛错，因为抛错会让应用/设置页打不开）
 // 靠这里对着随包资源钉住。DSH 升级改了文案 → 测试失败，提醒同步 dsh-embed.js，而不是线上静默漏品牌。
 test('whitelabel rewrites cover the boot card, locale fallback, export name and welcome body', () => {
-  const pkg = (name) => path.join(__dirname, '../node_modules/@deepseek-ai', name);
+  const pkg = (name) => path.join(vendorRoot, name);
   const read = (name) => fs.readFileSync(pkg(name), 'utf8');
 
   // shell bundle 名字带 hash，按内容找（这份是应用本体，加载时屏幕正中的 boot 卡）

@@ -10,10 +10,35 @@ const archiveDir = () => path.join(getPaths().dataDir, 'archives', 'contacts');
 const safeName = (name) => Buffer.from(String(name || ''), 'utf8').toString('hex') || 'contact';
 const archivePath = (name) => path.join(archiveDir(), safeName(name) + '.sqlite');
 
+// 微信旧记录使用本地时间，录音和部分导入使用带时区的 ISO 时间。
+function messageTime(ts) { return Date.parse(ts) || 0; }
+
+function ensureMessageTime(db) {
+  const hasColumn = () => db.prepare('PRAGMA table_info(message)').all().some(column => column.name === 'ts_ms');
+  if (hasColumn()) return;
+  db.function('chat_time', messageTime);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!hasColumn()) {
+      db.exec('ALTER TABLE message ADD COLUMN ts_ms INTEGER NOT NULL DEFAULT 0');
+      db.exec('UPDATE message SET ts_ms=chat_time(ts)');
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 function open(name) {
   fs.mkdirSync(archiveDir(), { recursive: true });
   const db = new DatabaseSync(archivePath(name));
   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS message (id INTEGER PRIMARY KEY, sender TEXT NOT NULL, ts TEXT NOT NULL, type TEXT NOT NULL, content TEXT NOT NULL, content_hash TEXT UNIQUE); CREATE INDEX IF NOT EXISTS idx_message_ts ON message(ts, id);');
+  const columns = new Set(db.prepare('PRAGMA table_info(message)').all().map(column => column.name));
+  if (!columns.has('source')) db.exec("ALTER TABLE message ADD COLUMN source TEXT NOT NULL DEFAULT ''");
+  if (!columns.has('is_owner')) db.exec('ALTER TABLE message ADD COLUMN is_owner INTEGER');
+  ensureMessageTime(db);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_message_time ON message(ts_ms, id)');
   return db;
 }
 function exists(name) { return fs.existsSync(archivePath(name)); }
@@ -22,33 +47,51 @@ function list(name, { before = '', beforeId = 0, limit = 100 } = {}) {
   if (!exists(name)) return [];
   const db = open(name);
   const n = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const cursorId = Number(beforeId) || 0;
+  const cursorTime = before || cursorId ? messageTime(before) : Number.MAX_SAFE_INTEGER;
   try {
-    const rows = db.prepare('SELECT id,sender,ts,type,content FROM message WHERE (? = \'\' OR ts < ? OR (ts=? AND id<?)) ORDER BY ts DESC,id DESC LIMIT ?').all(String(before || ''), String(before || ''), String(before || ''), Number(beforeId) || 0, n).reverse();
+    const rows = db.prepare(`SELECT id,sender,ts,type,content,source,is_owner FROM message
+      WHERE (ts_ms, id) < (?, ?) ORDER BY ts_ms DESC, id DESC LIMIT ?`)
+      .all(cursorTime, cursorId, n).reverse();
     return rows.map((message) => ({ ...message, name: message.sender }));
   } finally { db.close(); }
 }
 
+function senderFlags(name, hashes) {
+  if (!hashes.length || !exists(name)) return new Map();
+  const db = open(name);
+  try {
+    const rows = db.prepare(`SELECT content_hash, is_owner FROM message WHERE is_owner IS NOT NULL
+      AND content_hash IN (${hashes.map(() => '?').join(',')})`).all(...hashes);
+    return new Map(rows.map(row => [row.content_hash, row.is_owner]));
+  } finally { db.close(); }
+}
+
 function duplicateReader(name) {
-  if (!exists(name)) return { has: () => false, close() {} };
-  const connection = new DatabaseSync(archivePath(name), { readOnly: true });
-  const statement = connection.prepare('SELECT 1 FROM message WHERE ts=? AND sender=? AND type=? AND content=? LIMIT 1');
-  return { has: (message) => !!statement.get(message.ts, message.name, message.type, message.content), close: () => connection.close() };
+  if (!exists(name)) return { has: () => false, byHash: () => undefined, close() {} };
+  const connection = open(name);
+  const statement = connection.prepare('SELECT 1 FROM message WHERE ts=? AND sender=? AND type=? AND content=? AND source=\'\' LIMIT 1');
+  const byHash = connection.prepare('SELECT is_owner FROM message WHERE content_hash=?');
+  const confirm = connection.prepare('UPDATE message SET is_owner=? WHERE content_hash=? AND is_owner IS NULL');
+  return { byHash: hash => byHash.get(hash), confirm: (hash, owner) => confirm.run(owner, hash),
+    has: (message, hash) => hash ? !!byHash.get(hash) : !!statement.get(message.ts, message.name, message.type, message.content), close: () => connection.close() };
 }
 
 function* pages(name, limit = 300) {
   if (!exists(name)) return;
-  const db = new DatabaseSync(archivePath(name), { readOnly: true });
+  const db = open(name);
   try {
-    let cursor = -1;
-    let timestamp = '';
+    let cursor = 0;
+    let timestamp = Number.MIN_SAFE_INTEGER;
     const maximum = db.prepare('SELECT MAX(id) AS id FROM message').get().id;
     if (maximum === null) return;
     while (true) {
-      const rows = db.prepare('SELECT * FROM message WHERE id<=? AND (ts>? OR (ts=? AND id>?)) ORDER BY ts,id LIMIT ?').all(maximum, timestamp, timestamp, cursor, limit);
+      const rows = db.prepare(`SELECT * FROM message WHERE id<=? AND (ts_ms, id) > (?, ?)
+        ORDER BY ts_ms, id LIMIT ?`).all(maximum, timestamp, cursor, limit);
       if (!rows.length) break;
       cursor = rows[rows.length - 1].id;
-      timestamp = rows[rows.length - 1].ts;
-      yield rows.map((row) => ({ ...row, name: row.sender }));
+      timestamp = rows[rows.length - 1].ts_ms;
+      yield rows.map(({ ts_ms, ...row }) => ({ ...row, name: row.sender }));
     }
   } finally { db.close(); }
 }
@@ -67,11 +110,11 @@ function stats(name) {
 function append(name, rows) {
   if (!rows.length) return;
   const db = open(name);
-  const stmt = db.prepare('INSERT OR IGNORE INTO message(id,sender,ts,type,content,content_hash) VALUES(?,?,?,?,?,?)');
+  const stmt = db.prepare('INSERT OR IGNORE INTO message(id,sender,ts,type,content,content_hash,source,is_owner,ts_ms) VALUES(?,?,?,?,?,?,?,?,?)');
   db.exec('BEGIN');
   try {
     for (const m of rows) {
-      stmt.run(Number(m.id || 0), String(m.name || m.sender || ''), String(m.ts || ''), String(m.type || 'text'), String(m.content || ''), String(m.content_hash || m.contentHash || `${m.name}|${m.ts}|${m.type}|${m.content}`));
+      stmt.run(Number(m.id || 0), String(m.name || m.sender || ''), String(m.ts || ''), String(m.type || 'text'), String(m.content || ''), String(m.content_hash || m.contentHash || `${m.name}|${m.ts}|${m.type}|${m.content}`), m.source || '', m.is_owner ?? null, m.ts_ms ?? messageTime(m.ts));
     }
     db.exec('COMMIT');
   } catch (e) {
@@ -82,4 +125,4 @@ function append(name, rows) {
 
 function remove(name) { try { fs.rmSync(archivePath(name), { force: true }); fs.rmSync(archivePath(name) + '-wal', { force: true }); fs.rmSync(archivePath(name) + '-shm', { force: true }); } catch {} }
 
-module.exports = { RETENTION_DAYS, archivePath, exists, list, all, stats, pages, append, remove, duplicateReader };
+module.exports = { RETENTION_DAYS, messageTime, ensureMessageTime, archivePath, exists, senderFlags, list, all, stats, pages, append, remove, duplicateReader };

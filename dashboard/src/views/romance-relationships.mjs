@@ -41,12 +41,11 @@ export function mount(container, ctx) {
         renderList();
         renderDetail();
       } },
-      el('span', { class: 'relationship-avatar', 'aria-hidden': 'true', text: Array.from(displayName(contact))[0] || '♡' }),
       el('span', { class: 'relationship-person-copy' }, el('strong', { text: displayName(contact) }),
         el('small', { text: relationship ? [relationship.stage, relationship.id === state.primaryId ? '重点关注' : ''].filter(Boolean).join(' · ') : '尚未建立关系档案' })),
       el('span', { class: 'relationship-message-count', text: String(contact.messages || 0), title: '已导入消息' }));
     }));
-    if (!filtered.length) list.append(el('p', { class: 'empty', text: query ? '没有匹配的联系人' : '还没有联系人，添加关系或从首页导入聊天。' }));
+    if (!filtered.length) list.append(el('p', { class: 'empty', text: query ? '没有匹配的联系人' : '还没有联系人，添加关系或从「聊天导入」添加记录。' }));
   }
 
   function renderTabs() {
@@ -89,7 +88,7 @@ export function mount(container, ctx) {
       tabs.replaceChildren();
       detail.hidden = true;
       overview.hidden = false;
-      overview.replaceChildren(el('div', { class: 'relationship-welcome' }, el('h2', { text: '把每一段关系放在心上' }), el('p', { text: '从左侧选择联系人，了解现状、查看画像和回顾聊天。' }), el('button', { class: 'btn', text: '导入聊天', onclick: () => ctx.navigate('romance-home') })));
+      overview.replaceChildren(el('div', { class: 'relationship-welcome' }, el('h2', { text: '把每一段关系放在心上' }), el('p', { text: '从左侧选择联系人，了解现状、查看画像和回顾聊天。' }), el('button', { class: 'btn', text: '导入聊天', onclick: () => ctx.navigate('chat-import') })));
       return;
     }
     const relationship = relationshipFor(selected);
@@ -137,7 +136,7 @@ export function mount(container, ctx) {
                 try { await api.romance.relationships.setPrimary(relationship.id); await load({ contactName: contact.name }); }
                 catch (error) { toast(error.message, false); event.currentTarget.disabled = false; }
               } }) : null)),
-          el('article', { class: 'relationship-board-card' }, el('h3', { text: '接下来，聊聊什么？' }), el('p', { text: '带着这段关系的背景，向 AI 教练寻求具体建议。' }),
+          el('article', { class: 'relationship-board-card' }, el('h3', { text: '接下来，聊聊什么？' }), el('p', { text: '带着这段关系的背景，向 AI 情感大师寻求具体建议。' }),
             ...[['reply', '帮我想想怎么回复'], ['analysis', '理解彼此的感受'], ['review', '复盘最近的聊天']].map(([type, label]) => el('button', { class: 'relationship-coach-link', text: label + ' →', onclick: () => coach(type) })))),
         el('article', { class: 'relationship-board-card' }, el('div', { class: 'relationship-section-heading' }, el('h3', { text: '最近的对话' }), el('button', { class: 'btn btn-ghost btn-sm', text: '查看全部聊天', onclick: () => { tab = 'history'; renderDetail(); } })),
           ...messages.slice(-3).map(message => el('div', { class: 'relationship-message-preview' }, el('small', { text: `${message.name || message.sender || contact.name} · ${fmtTime(message.ts)}` }), el('p', { text: message.content || `[${message.type || '附件'}]` }))),

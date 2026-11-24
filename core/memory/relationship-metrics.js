@@ -22,6 +22,7 @@ function emojiCount(text) {
 }
 
 function roleOf(message, ownerNames, contactNames) {
+  if (message?.isOwner === null) return '';
   if (message?.isOwner === true) return 'owner';
   if (message?.isOwner === false && contactNames.size) return 'contact';
   const sender = String(message?.sender ?? message?.senderName ?? message?.name ?? '').normalize('NFKC').trim();

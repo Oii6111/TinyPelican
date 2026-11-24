@@ -1,0 +1,307 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { DatabaseSync } = require('node:sqlite');
+const { createDailyActionsService, gapFor, intervalOf, intervalForGoal, dayDifference, INTERVAL_META,
+  signalsFrom, adjustInterval, recentMessageCount } = require('../core/romance/daily-actions');
+const { INTERVALS, RULES, ADJUSTMENTS } = require('../core/romance/goal-interval');
+const { parseDailyActions } = require('../core/engine/prompts/daily-actions');
+
+function fixture(context, options = {}) {
+  const db = new DatabaseSync(':memory:');
+  context.after(() => db.close());
+  let clock = new Date(options.now || new Date(2026, 10, 15, 12));
+  const members = options.members || [
+    { id: 1, name: '小夏', remark: '夏夏', profile: {}, profileMeta: {}, socialGoal: '', lastMessageId: 11 },
+    { id: 2, name: '小林', profile: {}, profileMeta: {}, socialGoal: '', lastMessageId: 22 }
+  ];
+  const relationships = options.relationships
+    || [{ id: 'rel-1', contactName: '小夏', goal: '慢慢了解彼此的兴趣', note: '', stage: '了解中', status: '需要关注', updatedAt: '2026-11-14' }];
+  const messages = options.messages || {
+    小夏: [{ id: 11, sender: '我', ts: '2026-11-05 10:00', content: '周末想去看展吗', isOwner: true }],
+    小林: [{ id: 22, sender: '小林', ts: '2026-11-14 12:00', content: '最近在准备考试', isOwner: false }]
+  };
+  const schedules = options.schedules || [];
+  const calls = [];
+  const respond = input => ({ actions: [{ kind: 'topic', title: `关心${input.contact.name}`, summary: '问一个开放式问题。', reason: '对方分享了近况。', evidenceIds: [input.evidenceSources.find(source => source.type === 'message')?.id || input.evidenceSources[0].id] }] });
+  const dependencies = {
+    chatDb: {
+      db, listMembers: () => members,
+      getMember: name => members.find(member => member.name === name),
+      contactContext: name => ({ recentMessages: messages[name] || [], messageCoverage: { totalCount: (messages[name] || []).length, previewIsPartial: false }, chatSummary: {} })
+    },
+    relationships: {
+      list: () => ({ relationships, primaryId: relationships[0]?.id || '' }),
+      ensureForContact: name => {
+        let relationship = relationships.find(item => item.contactName === name);
+        if (!relationship) {
+          relationship = { id: `rel-${name}`, contactName: name, goal: '', stage: '待分析', status: '待分析' };
+          relationships.push(relationship);
+        }
+        return relationship;
+      }
+    },
+    schedules: { listSchedules: () => schedules },
+    getConfig: () => ({ selfNicknames: [], userPersona: '' }),
+    now: () => new Date(clock),
+    runTask: async (taskName, input, opts) => {
+      calls.push({ taskName, input, opts });
+      return parseDailyActions(JSON.stringify(respond(input)), input);
+    }
+  };
+  const build = () => createDailyActionsService(dependencies);
+  const service = build();
+  return { service, build, db, dependencies, members, relationships, messages, schedules, calls,
+    setClock: value => { clock = value; } };
+}
+
+test('interval comes from the social goal and nothing else', () => {
+  assert.equal(intervalForGoal('').id, 'explore');
+  assert.equal(intervalForGoal('想尽快约她出来').id, 'pursue');
+  assert.equal(intervalForGoal('慢慢了解彼此').id, 'build');
+  assert.equal(intervalForGoal('保持老朋友的日常问候').id, 'maintain');
+  assert.equal(intervalForGoal('先放一放，暂停').id, 'pause');
+  assert.equal(intervalForGoal('随便写点别的').id, 'build');
+  assert.equal(intervalForGoal('想追她，但也先放一放').id, 'pause');
+  assert.equal(INTERVALS.pause.days, null);
+  assert.deepEqual(INTERVAL_META.map(item => item.id), ['pursue', 'build', 'maintain', 'pause']);
+  for (const rule of RULES) assert.ok(rule.re instanceof RegExp);
+});
+
+test('relationship stage and status never influence the interval', () => {
+  const goal = '慢慢了解彼此的兴趣';
+  const hot = { goal, stage: '暧昧升温', status: '对方很积极', type: '暧昧对象' };
+  const cold = { goal, stage: '刚认识', status: '可能没兴趣', type: '普通朋友' };
+  const bare = { goal };
+  assert.equal(intervalOf(hot, {}).id, intervalOf(cold, {}).id);
+  assert.equal(intervalOf(hot, {}).id, 'build');
+  assert.equal(intervalOf(hot, {}).id, intervalOf(bare, {}).id);
+  assert.equal(intervalOf(bare, {}).days, 2);
+  assert.equal(intervalOf({ goal: '' }, { socialGoal: '保持老朋友的日常问候' }).id, 'maintain');
+});
+
+test('helpers expose day maths and a stable gap summary', () => {
+  assert.equal(dayDifference('2026-11-01', '2026-11-21'), 20);
+  assert.equal(dayDifference('not-a-date', '2026-11-21'), null);
+  const gap = gapFor([
+    { id: 1, ts: '2026-11-01 09:00', content: 'a', isOwner: true },
+    { id: 2, ts: '2026-11-05 10:00', content: 'b', isOwner: false }
+  ], '2026-11-15', '小夏');
+  assert.deepEqual(gap, { known: true, daysSinceLastMessage: 10, lastMessageAt: '2026-11-05 10:00',
+    lastSpeaker: '小夏', ownerSpokeLast: false, datedMessageCount: 2 });
+  assert.equal(gapFor([], '2026-11-15', '小夏').known, false);
+});
+
+test('a 了解 goal rests the next day and resumes on the day after', async context => {
+  const state = fixture(context);
+  const statusOf = () => state.service.list().contacts.find(item => item.contactName === '小夏').status;
+  state.setClock(new Date(2026, 10, 15, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'ready');
+  const firstInput = state.calls.find(call => call.input.contact.name === '小夏').input;
+  assert.equal(firstInput.interval.id, 'build');
+  assert.equal(firstInput.interval.days, 2);
+  assert.equal(firstInput.gap.daysSinceLastMessage, 10);
+
+  state.setClock(new Date(2026, 10, 16, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  const resting = state.service.list().contacts.find(item => item.contactName === '小夏');
+  assert.equal(resting.status, 'resting');
+  assert.match(resting.emptyReason, /每 2 天/);
+  assert.equal(resting.hasNewData, false);
+  assert.equal(resting.intervalDays, 2);
+  assert.deepEqual(resting.actions, []);
+  assert.equal(state.service.list().contacts.find(item => item.contactName === '小林').status, 'ready');
+
+  state.setClock(new Date(2026, 10, 17, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'ready');
+});
+
+test('a 推进 goal keeps generating every day', async context => {
+  const state = fixture(context, {
+    relationships: [{ id: 'rel-1', contactName: '小夏', goal: '想尽快约她出来看展', stage: '了解中', status: '需要关注', updatedAt: '2026-11-14' }]
+  });
+  const statusOf = () => state.service.list().contacts.find(item => item.contactName === '小夏').status;
+  for (const day of [15, 16, 17]) {
+    state.setClock(new Date(2026, 10, day, 12));
+    state.service.generate();
+    await state.service.whenIdle();
+    assert.equal(statusOf(), day === 15 ? 'ready' : 'ready');
+  }
+});
+
+test('a 维持 goal waits about a week', async context => {
+  const state = fixture(context, {
+    messages: { 小夏: [{ id: 11, sender: '我', ts: '2026-11-14 10:00', content: '最近怎么样', isOwner: true }] },
+    relationships: [{ id: 'rel-1', contactName: '小夏', goal: '保持老朋友的日常问候', stage: '了解中', status: '需要关注', updatedAt: '2026-11-14' }]
+  });
+  const statusOf = () => state.service.list().contacts.find(item => item.contactName === '小夏').status;
+  state.setClock(new Date(2026, 10, 15, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'ready');
+  state.setClock(new Date(2026, 10, 20, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'resting');
+  state.setClock(new Date(2026, 10, 21, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'ready');
+});
+
+test('a schedule within three days overrides the interval so promises are never skipped', async context => {
+  const state = fixture(context, {
+    schedules: [{ id: 'schedule-1', title: '看展', status: 'open', startAt: new Date(2026, 10, 16, 18).toISOString(), source: { contact: '小夏' } }]
+  });
+  state.service.generate();
+  await state.service.whenIdle();
+  state.setClock(new Date(2026, 10, 16, 9));
+  state.service.generate();
+  await state.service.whenIdle();
+  const day16 = state.calls.filter(call => call.input.contact.name === '小夏' && call.input.date === '2026-11-16');
+  assert.equal(day16.length, 1);
+  assert.ok(day16[0].input.schedules.some(item => item.id === 'schedule-1'));
+  assert.equal(state.service.list().contacts.find(item => item.contactName === '小夏').status, 'ready');
+});
+
+test('a 暂停 goal generates nothing on its own but still reacts to a schedule', async context => {
+  const silent = fixture(context, {
+    relationships: [{ id: 'rel-1', contactName: '小夏', goal: '先放一放，暂停一阵', stage: '了解中', status: '需要关注', updatedAt: '2026-11-14' }]
+  });
+  silent.service.generate();
+  await silent.service.whenIdle();
+  assert.equal(silent.calls.some(call => call.input.contact.name === '小夏'), false);
+  const xia = silent.service.list().contacts.find(item => item.contactName === '小夏');
+  assert.equal(xia.status, 'resting');
+  assert.match(xia.emptyReason, /暂停/);
+
+  const scheduled = fixture(context, {
+    relationships: [{ id: 'rel-1', contactName: '小夏', goal: '先放一放，暂停一阵', stage: '了解中', status: '需要关注', updatedAt: '2026-11-14' }],
+    schedules: [{ id: 'schedule-1', title: '生日', status: 'open', startAt: new Date(2026, 10, 16, 9).toISOString(), source: { contact: '小夏' } }]
+  });
+  scheduled.service.generate();
+  await scheduled.service.whenIdle();
+  assert.equal(scheduled.calls.some(call => call.input.contact.name === '小夏'), true);
+});
+
+test('a manual force refresh ignores the interval', async context => {
+  const state = fixture(context);
+  state.service.generate();
+  await state.service.whenIdle();
+  const before = state.calls.length;
+  state.setClock(new Date(2026, 10, 16, 9));
+  state.service.generate({ relationshipId: 'rel-1', force: true });
+  await state.service.whenIdle();
+  assert.equal(state.calls.length, before + 1);
+  assert.equal(state.service.list().contacts.find(item => item.contactName === '小夏').status, 'ready');
+});
+
+test('changing the goal changes the interval on the spot', async context => {
+  const state = fixture(context);
+  const statusOf = () => state.service.list().contacts.find(item => item.contactName === '小夏').status;
+  state.service.generate();
+  await state.service.whenIdle();
+  state.setClock(new Date(2026, 10, 16, 9));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'resting');
+  state.relationships[0].goal = '想尽快约她出来看展';
+  const relaxed = state.service.list().contacts.find(item => item.contactName === '小夏');
+  assert.equal(relaxed.interval, 'pursue');
+  assert.equal(relaxed.status, 'resting');
+  state.service.generate({ relationshipId: 'rel-1', force: true });
+  await state.service.whenIdle();
+  assert.equal(statusOf(), 'ready');
+});
+
+test('a model-declared resting day is stored without inventing actions', async context => {
+  const state = fixture(context);
+  state.dependencies.runTask = async (taskName, input) => parseDailyActions(JSON.stringify({ actions: [], emptyReason: '刚聊完，今天不用再找她。', resting: true }), input);
+  const service = state.build();
+  service.generate();
+  await service.whenIdle();
+  const xia = service.list().contacts.find(item => item.contactName === '小夏');
+  assert.equal(xia.status, 'resting');
+  assert.match(xia.emptyReason, /刚聊完/);
+  assert.deepEqual(xia.actions, []);
+});
+
+test('restart drops never-started batches and only reports interrupted ones', async context => {
+  const state = fixture(context);
+  state.service.generate();
+  await state.service.whenIdle();
+  state.db.prepare("UPDATE romance_daily_batches SET status='queued' WHERE member_id=1").run();
+  state.db.prepare("UPDATE romance_daily_batches SET status='running' WHERE member_id=2").run();
+  const restarted = state.build();
+  const rows = state.db.prepare('SELECT member_id,status FROM romance_daily_batches ORDER BY member_id').all();
+  assert.deepEqual(rows.map(row => [row.member_id, row.status]), [[2, 'error']]);
+  assert.equal(restarted.list().contacts.find(item => item.contactName === '小夏').status, 'missing');
+  restarted.generate({ relationshipId: 'rel-1' });
+  await restarted.whenIdle();
+  assert.equal(restarted.list().contacts.find(item => item.contactName === '小夏').status, 'ready');
+});
+
+test('objective signals adjust the base interval and none of them come from AI state', () => {
+  const base = { id: 'build', label: '了解', days: 2 };
+  assert.equal(adjustInterval(base, {}).days, 2);
+  assert.deepEqual(adjustInterval(base, {}).reasons, []);
+  assert.equal(adjustInterval(base, { awaitingReply: true }).days, 1);
+  assert.equal(adjustInterval(base, { longSilence: true }).days, 4);
+  assert.equal(adjustInterval(base, { activeChat: true, ignored: true }).days, 5);
+  assert.equal(adjustInterval(base, { adopted: true }).days, 2);
+  const both = adjustInterval(base, { awaitingReply: true, adopted: true });
+  assert.equal(both.days, 1);
+  assert.deepEqual(both.reasons, ['对方最后一句还没回', '最近采纳过建议']);
+  assert.equal(adjustInterval({ id: 'pursue', label: '推进', days: 1 }, { awaitingReply: true, adopted: true }).days, 1);
+  assert.ok(adjustInterval({ id: 'maintain', label: '维持', days: 6 }, { longSilence: true, activeChat: true, ignored: true }).days <= 30);
+  const paused = adjustInterval({ id: 'pause', label: '暂停', days: null }, { awaitingReply: true });
+  assert.equal(paused.days, null);
+  assert.deepEqual(paused.reasons, []);
+  assert.deepEqual(Object.keys(ADJUSTMENTS), ['awaitingReply', 'adopted', 'activeChat', 'ignored', 'longSilence']);
+});
+
+test('signals come only from chat facts and user feedback', () => {
+  assert.deepEqual(signalsFrom({ gap: { known: true, daysSinceLastMessage: 20, ownerSpokeLast: false }, recentCount: 30, feedback: { done: 0, dismissed: 3 } }),
+    { awaitingReply: true, adopted: false, activeChat: true, ignored: true, longSilence: true });
+  assert.deepEqual(signalsFrom({ gap: { known: true, daysSinceLastMessage: 2, ownerSpokeLast: true }, recentCount: 3, feedback: { done: 2, dismissed: 5 } }),
+    { awaitingReply: false, adopted: true, activeChat: false, ignored: false, longSilence: false });
+  assert.deepEqual(signalsFrom({ gap: { known: false }, recentCount: 0, feedback: {} }),
+    { awaitingReply: false, adopted: false, activeChat: false, ignored: false, longSilence: false });
+  assert.equal(recentMessageCount([{ id: 1, ts: '2026-11-14 10:00' }, { id: 2, ts: '2026-10-01 10:00' }], '2026-11-15', 7), 1);
+  assert.equal(recentMessageCount([], '2026-11-15', 7), 0);
+});
+
+test('an unanswered message tightens a weekly goal to a shorter cycle', async context => {
+  const state = fixture(context, {
+    messages: { 小夏: [{ id: 11, sender: '小夏', ts: '2026-11-14 20:00', content: '你周末有空吗', isOwner: false }] },
+    relationships: [{ id: 'rel-1', contactName: '小夏', goal: '保持老朋友的日常问候', stage: '了解中', status: '需要关注', updatedAt: '2026-11-14' }]
+  });
+  const xiaOf = () => state.service.list().contacts.find(item => item.contactName === '小夏');
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(xiaOf().status, 'ready');
+  assert.equal(xiaOf().intervalBaseDays, 6);
+  assert.equal(xiaOf().intervalDays, 3);
+  assert.ok(xiaOf().intervalReasons.includes('对方最后一句还没回'));
+  state.setClock(new Date(2026, 10, 18, 12));
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(xiaOf().status, 'ready');
+});
+
+test('parsing accepts a resting payload and rejects one that carries actions', () => {
+  const payloadContext = { evidenceSources: [{ id: 'message:1', type: 'message', text: '想去看展' }] };
+  const resting = parseDailyActions(JSON.stringify({ actions: [], emptyReason: '今天不必行动。', resting: true }), payloadContext);
+  assert.deepEqual(resting, { ok: true, actions: [], emptyReason: '今天不必行动。', resting: true });
+  const plain = parseDailyActions(JSON.stringify({ actions: [], emptyReason: '资料不足。' }), payloadContext);
+  assert.deepEqual(plain, { ok: true, actions: [], emptyReason: '资料不足。' });
+  assert.equal(plain.resting, undefined);
+  const conflict = parseDailyActions(JSON.stringify({ actions: [{ kind: 'topic', title: 't', summary: 's', reason: 'r', evidenceIds: ['message:1'] }], emptyReason: '', resting: true }), payloadContext);
+  assert.equal(conflict.ok, false);
+});

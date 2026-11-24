@@ -26,7 +26,9 @@ function parseChatLab(text) {
     const stamp = Number(row.timestamp);
     const date = new Date(stamp * 1000);
     const type = TYPES[row.type] || 'other';
-    return { name, ts: Number.isFinite(stamp) && !isNaN(date.getTime()) ? date.toISOString() : '', type, content: String(row.content ?? (type === 'text' ? '' : `[${type}]`)) };
+    const identified = document.meta.ownerId != null && row.sender != null && String(document.meta.ownerId) !== '';
+    const owner = identified && String(row.sender) === String(document.meta.ownerId);
+    return { name, ...(identified && (owner || document.meta.type === 'private') ? { isOwner: owner } : {}), ts: Number.isFinite(stamp) && !isNaN(date.getTime()) ? date.toISOString() : '', type, content: String(row.content ?? (type === 'text' ? '' : `[${type}]`)) };
   }).filter(message => message.name && message.ts && message.content);
   const owner = members.get(String(document.meta.ownerId));
   if (owner?.accountName) ownerNames.add(owner.accountName);

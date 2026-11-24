@@ -48,6 +48,16 @@ async function uploadWechatMedia(file) {
 }
 
 export const api = {
+  chatImport: { file: body => request('POST', '/api/import/content', body) },
+  aiworks: {
+    status: () => get('/api/import/aiworks'),
+    connect: body => post('/api/import/aiworks/connect', body),
+    disconnect: () => post('/api/import/aiworks/disconnect', {}),
+    list: page => get('/api/import/aiworks/notes?page=' + page),
+    note: uid => get('/api/import/aiworks/notes/' + encodeURIComponent(uid)),
+    previewText: body => post('/api/import/aiworks/preview-text', body),
+    commit: body => post('/api/import/aiworks/commit', body)
+  },
   health: () => get('/api/health'),
   edition: {
     get: () => get('/api/edition'),
@@ -175,6 +185,11 @@ export const api = {
     coachHistory: (id) => get('/api/romance/coach/' + encodeURIComponent(id)),
     coachChat: (data) => post('/api/romance/coach/chat', data),
     home: () => get('/api/romance/home'),
+    dailyActions: {
+      list: () => get('/api/romance/daily-actions'),
+      generate: (data = {}) => post('/api/romance/daily-actions/generate', data),
+      feedback: (id, status) => post('/api/romance/daily-actions/' + encodeURIComponent(id) + '/feedback', { status })
+    },
     relationships: { list: () => get('/api/romance/relationships'), create: (data) => post('/api/romance/relationships', data), update: (id, data) => post('/api/romance/relationships/' + encodeURIComponent(id), data), remove: (id) => del('/api/romance/relationships/' + encodeURIComponent(id)), setPrimary: (id) => post('/api/romance/relationships/' + encodeURIComponent(id) + '/primary') },
     coach: (data) => post('/api/romance/coach', data)
   },

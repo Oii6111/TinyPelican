@@ -7,8 +7,14 @@ const { buildRelationPrompt } = require('./prompts/relation');
 const { buildReminderPrompt } = require('./prompts/reminder');
 const { buildReplySuggestionsPrompt, buildReplyFollowUpPrompt } = require('./prompts/reply-suggestions');
 const { extractJsonArray } = require('./extract');
+const { buildDailyActionsPrompt, parseDailyActions } = require('./prompts/daily-actions');
 
 const TASKS = {
+  daily_actions: {
+    opts: { temperature: 0.5, timeoutMs: 60000, retries: 0, thinking: false },
+    buildPrompt: buildDailyActionsPrompt,
+    parse: parseDailyActions
+  },
   // 意图识别：返回原始文本 + 解析出的数组，由调用方按 NO_TASK / JSON 分流
   intent: {
     opts: { temperature: 0.1 },

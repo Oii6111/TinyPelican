@@ -164,13 +164,14 @@ window.__ModuleLoader__.load({
      */
     function MarketDialog({ ctx, t, onClose }) {
       const panelRef = useRef(null)
+      const portalTarget = window.__TP_EMBED__?.pluginOverlay?.() || document.body
 
       useEffect(() => {
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return
           // 市场自己打开的二级弹窗（安装确认、主题预览等）走宿主的弹窗组件，
           // 它们也挂在 document.body 上。它们在上面时，这一下 Escape 归它们。
-          const dialogs = document.querySelectorAll('[role="dialog"]')
+          const dialogs = portalTarget.querySelectorAll('[role="dialog"]')
           if (dialogs.length > 1) return
           if (event.defaultPrevented) return
           event.preventDefault()
@@ -179,7 +180,7 @@ window.__ModuleLoader__.load({
         // 捕获阶段：宿主的弹窗栈在冒泡阶段处理，这里要先判断「这一层是不是最上面」。
         document.addEventListener('keydown', onKeyDown, true)
         return () => document.removeEventListener('keydown', onKeyDown, true)
-      }, [onClose])
+      }, [onClose, portalTarget])
 
       useEffect(() => {
         const panel = panelRef.current
@@ -269,7 +270,7 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        document.body,
+        portalTarget,
       )
     }
 
@@ -309,6 +310,10 @@ window.__ModuleLoader__.load({
     function MarketOverlayHost({ t, ctx }) {
       const open = React.useSyncExternalStore(dialogStore.subscribe, dialogStore.get, dialogStore.get)
       const close = useCallback(() => { dialogStore.set(false) }, [])
+      useEffect(() => {
+        document.addEventListener('dsh-plugins-deselect', close)
+        return () => document.removeEventListener('dsh-plugins-deselect', close)
+      }, [close])
       if (!open) return null
       return h(MarketDialog, { ctx, t, onClose: close })
     }

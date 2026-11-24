@@ -1,18 +1,20 @@
 {
   "id": "romance",
   "apiVersion": 1,
-  "name": "小鹈鹕·关系指导",
+  "name": "小鹈鹕 情感大师",
   "description": "为重要关系提供温柔、具体、可执行的沟通指导。",
   "presetCode": "TINYPELICAN-ROMANCE",
-  "brand": { "title": "小鹈鹕·关系指导", "subtitle": "把感受说清楚，把关系照顾好" },
+  "brand": { "title": "小鹈鹕 情感大师", "subtitle": "把感受说清楚，把关系照顾好" },
   "defaultModel": { "provider": "deepseek", "model": "deepseek-flash" },
   "theme": { "id": "romance-soft", "accent": "#d9857a", "accentSoft": "#fff0ed", "background": "#fffaf8", "surface": "#ffffff" },
   "home": { "view": "romance-home", "hero": "relationship-care", "refreshableStatus": true },
   "navigation": [
     { "id": "romance-home", "label": "首页", "icon": "heart", "status": "ready" },
     { "id": "romance-relationships", "label": "我的关系", "icon": "heart", "status": "ready" },
-    { "id": "romance-coach", "label": "AI 教练", "icon": "spark", "status": "ready" },
-    { "id": "schedule-dashboard", "label": "日历与日程", "icon": "calendar", "status": "ready" }
+    { "id": "romance-coach", "label": "AI 情感大师", "icon": "spark", "status": "ready" },
+    { "id": "schedule-dashboard", "label": "日历与日程", "icon": "calendar", "status": "ready" },
+    { "id": "chat-import", "label": "聊天导入", "icon": "folder", "status": "ready" },
+    { "id": "dsh-plugins", "label": "DSH 插件", "icon": "plugin", "status": "ready" }
   ],
   "features": { "relationshipGuidance": true, "replyCoaching": true, "relationshipReview": true, "relationshipAnalysis": true, "email": false, "romanceHome": true },
   "resources": { "illustration": "assets/romance/relationship-care.svg" }

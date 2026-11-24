@@ -39,7 +39,7 @@ html, body { height: 100%; }
 body {
   margin: 0;
   font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-  background: var(--bg);
+  background: #ffffff;
   color: var(--text);
   font-size: 14px;
   line-height: 1.6;
@@ -53,7 +53,7 @@ body {
   display: block;
   height: var(--window-titlebar-h);
   flex: 0 0 var(--window-titlebar-h);
-  background: linear-gradient(to right, #fafbf8 var(--sidebar-w), var(--bg) var(--sidebar-w));
+  background: #fffaf8;
   -webkit-app-region: drag;
   app-region: drag;
 }
@@ -194,7 +194,7 @@ body {
 
 /* ---------- Romance edition ---------- */
 .romance-edition { --bg: #fffaf8; --surface: #fff; --surface-2: #fff1ee; --border: #f0dfdb; --border-strong: #e4c8c1; --text: #493b3b; --text-2: #8a7371; --text-3: #a68f8b; --accent: #d9857a; --accent-strong: #b96861; --accent-soft: #fff0ed; --accent-text: #8f4e4b; --radius: 20px; --shadow: 0 8px 24px rgba(167, 104, 93, .08); }
-.romance-edition .sidebar { background: #fff8f6; border-right-color: #f3e1de; }
+.romance-edition .sidebar { background: #fffaf8; border-right-color: #f3e1de; }
 .romance-edition .sidebar::before { opacity: .2; }
 .romance-edition .brand-copy strong { color: #624746; }
 .romance-edition .brand-copy span { color: #aa8580; }
@@ -241,8 +241,7 @@ body {
 .romance-relation-top { display: flex; align-items: center; gap: 11px; }
 .romance-relation-top > div { display: grid; gap: 2px; min-width: 0; }
 .romance-relation-top strong { color: #634846; }
-.romance-relation-top span:not(.romance-avatar):not(.romance-primary-badge) { color: #a08782; font-size: 12px; }
-.romance-avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 15px; background: #fff0ed; color: #bc6b65; font-size: 18px; font-weight: 700; }
+.romance-relation-top span:not(.romance-primary-badge) { color: #a08782; font-size: 12px; }
 .romance-primary-badge { margin-left: auto; padding: 4px 7px; border-radius: 99px; background: #fff0ed; color: #ba6b65; font-size: 10px; white-space: nowrap; }
 .romance-relation-card p { min-height: 42px; color: #927b77; font-size: 13px; }
 .romance-relation-actions { display: flex; justify-content: flex-end; gap: 5px; }
@@ -302,7 +301,6 @@ body {
 .romance-dash-person > div { min-width: 0; }
 .romance-dash-person h2 { margin: 5px 0; font-size: 23px; overflow-wrap: anywhere; }
 .romance-dash-person > .btn { margin-left: auto; flex-shrink: 0; }
-.romance-dash-person .romance-avatar { width: 54px; height: 54px; flex-basis: 54px; background: #f6d8d0; color: #985d55; border-radius: 19px; font-size: 24px; }
 .romance-dash-stage { color: var(--text-2); font-size: 12px; }
 .romance-dash-facts { display: flex; gap: 24px; margin-top: 24px; }
 .romance-dash-facts > div { display: grid; gap: 5px; }
@@ -335,11 +333,16 @@ body {
 .romance-dash-agenda-item strong { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
 .romance-dash-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--text-2); font-size: 12px; line-height: 1.8; }
 .romance-dash-footer .btn { flex-shrink: 0; }
-.romance-global-dashboard { gap: 22px; }
+.romance-global-dashboard { grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
 .romance-quick-action { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.4fr); gap: 24px; padding: 24px; border: 1px solid #f0d4ce; border-radius: 22px; background: linear-gradient(110deg, #fff0eb, #fffaf8 70%, #fff); box-shadow: var(--shadow); }
 .romance-quick-copy h2 { margin: 7px 0; color: #634846; font-size: 20px; }
 .romance-quick-copy p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.7; }
 .romance-quick-form { display: grid; gap: 9px; }
+.romance-feature-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 13px; cursor: pointer; }
+.romance-feature-row input { accent-color: var(--accent-strong); }
+.romance-feature-row > span { margin-left: auto; color: var(--accent-text); font-size: 12px; }
+.romance-quick-form > label > .input { width: 100%; box-sizing: border-box; margin-top: 8px; }
+.romance-quick-form > .btn { justify-self: start; }
 .romance-capture-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--text-2); font-size: 12px; }
 .romance-capture-step { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
 .romance-quick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -348,9 +351,60 @@ body {
 .romance-quick-input { width: 100%; box-sizing: border-box; resize: vertical; min-height: 72px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 13px; background: #fff; color: var(--text); font: inherit; line-height: 1.6; }
 .romance-quick-hint, .romance-section-note { color: var(--text-2); font-size: 11px; }
 .romance-global-section { min-width: 0; }
+.daily-actions { min-width: 0; padding: 22px; border: 1px solid #eed3cb; border-radius: 22px; background: linear-gradient(125deg, #fff5f0, #fffaf8 65%, #fff); }
+.daily-actions > .romance-dash-section-head { align-items: center; margin-bottom: 10px; }
+.daily-actions > .romance-dash-section-head > .btn { flex-shrink: 0; }
+.daily-actions-list { width: 100%; min-width: 0; }
+.daily-list-status { margin: 0; padding: 8px; font-size: 12px; color: var(--text-2); }
+.daily-contact-options { padding: 12px 8px; border-top: 1px solid #f1e5df; }
+.daily-contact-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; }
+.daily-contact-name { border: 0; background: transparent; padding: 0; font: inherit; font-size: 17px; font-weight: 650; color: #704a45; text-align: left; cursor: pointer; }
+.daily-contact-name:hover { text-decoration: underline; text-underline-offset: 4px; }
+.daily-contact-time { color: var(--text-3); font-size: 10px; }
+.daily-contact-goal { color: var(--text-2); font-size: 12px; line-height: 1.6; margin: 9px 0 5px; }
+.daily-contact-state, .daily-new-data, .daily-error, .daily-loading { font-size: 12px; line-height: 1.7; padding: 10px 12px; border-radius: 9px; }
+.daily-contact-state, .daily-loading { color: var(--text-2); background: #fbf8f6; }
+.daily-new-data { color: #93663e; background: #fff6e6; }
+.daily-error { color: #a44742; background: #fff0ed; }
+.daily-action-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) 90px auto auto auto; align-items: center; gap: 8px; min-height: 42px; padding: 5px 8px; border-bottom: 1px solid #f1e5df; background: rgba(255,255,255,.58); color: var(--text); }
+.daily-action-row:first-child { border-top: 1px solid #f1e5df; }
+.daily-action-row:hover { background: rgba(255,255,255,.9); }
+.daily-action-kind { display: inline-block; width: fit-content; color: #9b5f54; background: #fff0e9; border-radius: 5px; padding: 3px 7px; font-size: 10px; line-height: 1.3; white-space: nowrap; }
+.daily-action-row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.daily-goal-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 32px; padding: 0 8px 5px; color: var(--text-2); font-size: 11px; }
+.daily-goal-row .daily-disclosure { margin: 0; }
+.daily-goal-label { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily-list-status.is-resting { color: #8a7c5c; background: #fdf8ec; border-radius: 8px; }
+.daily-gap-note { flex-shrink: 0; color: var(--text-3); font-size: 10px; white-space: nowrap; }
+.daily-interval-note { flex-shrink: 0; color: #9b6a4f; background: #fff3e9; border-radius: 6px; padding: 2px 7px; font-size: 10px; white-space: nowrap; }
+.daily-action-contact { min-width: 0; overflow: hidden; border: 0; background: transparent; color: #8e6259; font: inherit; font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.daily-action-contact:hover { color: var(--accent-text); text-decoration: underline; }
+.daily-action-row .btn { white-space: nowrap; font-size: 11px; padding: 4px 6px; min-height: 28px; box-shadow: none; }
+.daily-action-row .daily-plan-link { color: var(--accent-text); }
+.daily-action-row.is-processed { grid-template-columns: 68px minmax(0, 1fr) 90px auto auto; }
+.daily-action-row.is-processed { color: var(--text-2); background: rgba(255,255,255,.35); }
+.daily-action-state { color: var(--text-3); font-size: 11px; white-space: nowrap; }
+.daily-action-empty { display: block; color: var(--text-2); font-size: 12px; line-height: 1.7; }
+.daily-action-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 38px; color: var(--text-3); font-size: 10px; }
+.daily-action-meta .daily-regenerate { margin-top: 0; }
+.daily-action-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
+.daily-action-buttons .btn { font-size: 11px; }
+.daily-disclosure { margin-top: 7px; font-size: 11px; color: var(--text-2); }
+.daily-disclosure > summary { cursor: pointer; padding: 3px 0; line-height: 1.6; }
+.daily-disclosure > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.daily-disclosure > .btn { margin-top: 6px; font-size: 11px; }
+.daily-goal-input { width: 100%; box-sizing: border-box; resize: vertical; margin-top: 7px; font: inherit; line-height: 1.7; }
+.daily-evidence { padding: 8px 10px; margin-top: 6px; border-left: 2px solid #e9ccc2; background: #fffaf8; line-height: 1.7; }
+.daily-evidence strong { font-size: 10px; font-weight: 600; }
+.daily-evidence p { margin: 4px 0 0; white-space: pre-wrap; }
+.daily-regenerate { margin-top: 16px; font-size: 11px; }
+@media (max-width: 760px) { .daily-actions { padding: 12px; } .daily-action-row, .daily-action-row.is-processed { display: flex; flex-wrap: wrap; gap: 4px 8px; } .daily-action-row-title { flex: 1 0 calc(100% - 90px); } .daily-action-contact { flex: 1; } }
 .romance-dash-section-head > div > p { margin: 5px 0 0; }
-.romance-global-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.romance-global-grid { display: flex; gap: 12px; width: 100%; min-width: 0; box-sizing: border-box; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 12px; scrollbar-width: thin; }
+.romance-global-grid::-webkit-scrollbar { height: 7px; }
+.romance-global-grid::-webkit-scrollbar-thumb { background: #e4c8c1; border-radius: 99px; }
 .romance-global-card { display: grid; gap: 9px; padding: 18px; border: 1px solid var(--border); border-radius: 17px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; box-shadow: var(--shadow); transition: border-color .15s, transform .15s; }
+.romance-global-card { flex: 0 0 calc((100% - 24px) / 3); min-width: 220px; box-sizing: border-box; }
 .romance-global-card:hover { border-color: var(--accent); transform: translateY(-1px); }
 .romance-global-card-top { display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: 11px; }
 .romance-global-badge { color: #8b6b32; }
@@ -396,6 +450,31 @@ body {
 .romance-import-method.selected { border-color: var(--accent); background: var(--accent-soft); }
 .romance-start-panel input[type="file"] { max-width: 100%; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 12px; }
 .romance-start-panel textarea:disabled { opacity: .55; }
+.source-page-heading, .source-page-body { width: min(1080px, 100%); margin-inline: auto; }
+.source-page-heading { margin-bottom: 22px; }
+.source-page-heading h1 { margin: 0 0 5px; font-size: clamp(23px, 3vw, 32px); }
+.source-page-heading p, .source-channel p, .source-channel small { margin: 0; color: var(--text-2); }
+.source-page-body { display: grid; gap: 18px; }
+.source-page-body h2, .source-channel h3 { margin: 0; }
+.source-channel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
+.source-channel { display: flex; flex-direction: column; align-items: start; gap: 10px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.source-channel p { flex: 1; }
+.source-page-result { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.source-page-result[hidden] { display: none; }
+.romance-edition .dsh-plugins-view { display: flex; flex-direction: column; padding-bottom: 18px; }
+#dsh-plugins-host { width: min(1080px, 100%); margin-inline: auto; flex: 1; min-height: 0; background: var(--surface); border-radius: var(--radius); }
+.aiworks-import-body { display: grid; gap: 12px; }
+.aiworks-import-body > .btn { justify-self: start; }
+.aiworks-import-body h3 { margin: 0; }
+.aiworks-steps { margin: 0; padding-inline-start: 1.35rem; line-height: 1.8; }
+.aiworks-notes { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.aiworks-notes li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+.aiworks-notes button { white-space: normal; }
+.aiworks-speaker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.aiworks-segments { max-height: 320px; overflow: auto; margin: 0; padding: 12px 20px 12px 36px; border: 1px solid var(--border); border-radius: 12px; }
+.aiworks-segments li + li { margin-top: 12px; }
+.aiworks-segments p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-source { color: var(--text-2); font-size: 11px; }
 .romance-capture-status { display: grid; gap: 7px; padding: 20px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-text); }
 .romance-capture-status span { font-size: 13px; line-height: 1.7; }
 .romance-start-panel .romance-import-alternative { padding: 4px 0; font-size: 13px; }
@@ -413,7 +492,9 @@ body {
 .view.padless { padding: 0; overflow: hidden; }
 .dsh-chat-view { position: relative; }
 .romance-native-coach { display: flex; flex-direction: column; }
-.romance-native-header { flex-shrink: 0; padding: 18px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.romance-native-header { display: none; }
+.romance-plan-status { flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.romance-plan-status[hidden] { display: none; }
 .romance-native-header h1 { margin: 0 0 6px; font-size: 22px; }
 .romance-native-context { margin: 0; font-size: 13px; color: var(--text-2); }
 .romance-native-workspace { display: grid; grid-template-columns: clamp(190px, 22vw, 270px) minmax(0, 1fr); flex: 1; min-height: 0; }

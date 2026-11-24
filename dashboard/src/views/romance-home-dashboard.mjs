@@ -1,4 +1,5 @@
 import { el } from '../ui.mjs';
+import { captureEntry } from '../components/capture-entry.mjs';
 
 function formatDate(value, options) {
   const date = new Date(value);
@@ -10,7 +11,7 @@ function daysSince(value) {
   return Number.isFinite(stamp) ? Math.max(0, Math.floor((Date.now() - stamp) / 86400000)) : null;
 }
 
-export function renderDashboard(data, ctx, onImport) {
+export function renderDashboard(data, ctx, onImport, settings = {}, onSaved, dailyActions = null, onRecordingImport) {
   const relationships = data.relationships || [];
   const schedules = data.schedules || [];
   const first = data.primary || relationships[0] || null;
@@ -26,19 +27,25 @@ export function renderDashboard(data, ctx, onImport) {
       el('span', { class: 'romance-global-goal' }, el('strong', { text: String(item.messageCount || 0) }), el('span', { text: ' 条已导入消息' })),
       el('span', { class: 'romance-global-goal', text: item.goal ? `目标：${item.goal}` : '还没有设置近期目标' }), el('span', { class: 'romance-global-link', text: '进入关系看板 →' }));
   };
-  const today = schedules.find(item => String(item.startAt || '').slice(0, 10) === new Date().toISOString().slice(0, 10));
-  const guide = today ? `今天 ${formatDate(today.startAt, { hour: '2-digit', minute: '2-digit' })} 有安排：${today.title || '关系日程'}` : data.todaySuggestion || '留一点时间，认真听听彼此的感受。';
+  const relationshipGrid = el('div', { class: 'romance-global-grid' }, ...relationships.map(relationshipCard));
+  relationshipGrid.addEventListener('wheel', event => {
+    if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    const maximum = relationshipGrid.scrollWidth - relationshipGrid.clientWidth;
+    if (maximum <= 0 || (event.deltaY < 0 && relationshipGrid.scrollLeft <= 0) || (event.deltaY > 0 && relationshipGrid.scrollLeft >= maximum)) return;
+    event.preventDefault();
+    relationshipGrid.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? relationshipGrid.clientWidth : 1);
+  }, { passive: false, capture: true });
+  const today = schedules.find(item => new Date(item.startAt).toDateString() === new Date().toDateString());
   return el('div', { class: 'romance-dashboard romance-global-dashboard' },
     el('header', { class: 'romance-dash-header' }, el('div', {}, el('span', { class: 'romance-kicker', text: '小鹈鹕 · 全局驾驶舱' }), el('h1', { text: '今天，先处理最重要的一次沟通' }), el('p', { text: '从一条消息开始，快速获得建议；需要深入了解时，再进入关系看板。' })), el('span', { class: 'romance-dash-date', text: formatDate(Date.now(), { month: 'long', day: 'numeric', weekday: 'long' }) })),
-    el('section', { class: 'romance-quick-action', 'aria-label': '微信自动导入' },
-      el('div', { class: 'romance-quick-copy' }, el('span', { class: 'romance-card-label', text: '极速入口' }), el('h2', { text: '今天，想聊点什么？' }), el('p', { text: '刚收到消息，不知道怎么回？去微信多选并复制聊天消息，小鹈鹕会自动识别并导入，无需在这里粘贴。' })),
-      el('div', { class: 'romance-quick-form' }, el('div', { class: 'romance-capture-flow' }, el('span', { class: 'romance-capture-step', text: '1' }), el('strong', { text: '去微信复制' }), el('span', { text: '→' }), el('span', { class: 'romance-capture-step', text: '2' }), el('strong', { text: '自动导入' }), el('span', { text: '→' }), el('span', { class: 'romance-capture-step', text: '3' }), el('strong', { text: '进入关系看板咨询' })), el('div', { class: 'romance-quick-actions' }, el('button', { class: 'btn btn-primary', text: '开始监听微信剪贴板', onclick: onImport }), el('button', { class: 'btn btn-ghost', text: relationships.length ? '选择关系并咨询' : '先建立关系', onclick: () => ctx.navigate('romance-relationships') })))),
-    el('section', { class: 'romance-global-section', 'aria-label': '全部关系' }, el('div', { class: 'romance-dash-section-head' }, el('div', {}, el('h2', { text: '全部关系' }), el('p', { class: 'romance-section-note', text: relationships.length ? '从全局了解每段关系，再进入具体看板。' : '导入聊天后，这里会显示你的关系卡片。' })), el('button', { class: 'btn btn-ghost btn-sm', text: '管理关系', onclick: () => ctx.navigate('romance-relationships') })), relationships.length ? el('div', { class: 'romance-global-grid' }, ...relationships.map(relationshipCard)) : el('div', { class: 'romance-global-empty' }, el('p', { text: '还没有关系档案。' }), el('button', { class: 'btn btn-primary', text: '导入聊天并开始', onclick: onImport }))),
+    ctx.openChatImport ? null : captureEntry(settings, onSaved),
+    dailyActions,
+    el('section', { class: 'romance-global-section', 'aria-label': '全部关系' }, el('div', { class: 'romance-dash-section-head' }, el('div', {}, el('h2', { text: '全部关系' }), el('p', { class: 'romance-section-note', text: relationships.length ? '从全局了解每段关系，再进入具体看板。' : '导入聊天后，这里会显示你的关系卡片。' })), el('button', { class: 'btn btn-ghost btn-sm', text: '管理关系', onclick: () => ctx.navigate('romance-relationships') })), relationships.length ? relationshipGrid : el('div', { class: 'romance-global-empty' }, el('p', { text: '还没有关系档案。' }), el('button', { class: 'btn btn-primary', text: '导入聊天并开始', onclick: ctx.openChatImport || onImport }))),
     el('div', { class: 'romance-global-lower' },
       el('section', { class: 'romance-dash-panel romance-guide-panel' },
-        el('div', { class: 'romance-dash-section-head' }, el('h2', { text: '今日行动提示' }), el('button', { class: 'btn btn-ghost btn-sm', text: '看日程', onclick: () => ctx.navigate('schedule-dashboard') })),
-        el('p', { class: 'romance-guide-main', text: guide }),
-        el('span', { class: 'romance-dash-description', text: today ? '需要准备话题或复盘这段关系？进入对应看板即可。' : '建议来自关系记录和日程，只作为提醒，不替你决定。' }),
+        el('div', { class: 'romance-dash-section-head' }, el('h2', { text: '近期安排' }), el('button', { class: 'btn btn-ghost btn-sm', text: '看日程', onclick: () => ctx.navigate('schedule-dashboard') })),
+        el('p', { class: 'romance-guide-main', text: today ? `今天 ${formatDate(today.startAt, { hour: '2-digit', minute: '2-digit' })} · ${today.title || '关系日程'}` : '今天没有安排，按自己的节奏来。' }),
+        el('span', { class: 'romance-dash-description', text: '在日历中查看和安排见面时间。' }),
         !today ? el('button', { class: 'btn btn-ghost btn-sm', text: '去安排一次见面', onclick: () => ctx.navigate('schedule-dashboard') }) : null
       ),
       el('section', { class: 'romance-dash-panel' },
@@ -46,6 +53,9 @@ export function renderDashboard(data, ctx, onImport) {
         el('div', { class: 'romance-tool-dock' }, ...[['reply', '↗', '帮我想想怎么回复'], ['analysis', '♡', '理解彼此的感受'], ['review', '↺', '复盘最近的聊天']].map(([type, symbol, label]) => el('button', { class: 'romance-tool', onclick: () => coach(first, type), disabled: !first }, el('strong', { text: symbol }), el('span', { text: label }))))
       )
     ),
-    el('footer', { class: 'romance-dash-footer' }, el('span', { text: '有新的聊天？在微信多选消息并复制，继续积累你们的故事。' }), el('button', { class: 'btn btn-ghost btn-sm', text: '导入与添加关系', onclick: onImport }))
+    el('footer', { class: 'romance-dash-footer' }, el('span', { text: '有新的聊天？在微信多选消息并复制，继续积累你们的故事。' }),
+      el('div', { class: 'romance-start-actions' },
+        el('button', { class: 'btn btn-ghost btn-sm', text: '思必驰录音导入', onclick: onRecordingImport }),
+        el('button', { class: 'btn btn-ghost btn-sm', text: '导入与添加关系', onclick: ctx.openChatImport || onImport })))
   );
 }

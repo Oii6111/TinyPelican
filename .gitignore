@@ -87,3 +87,7 @@ app/build/
 
 # 鐢卞畨瑁呰剼鏈幏鍙栫殑涓婃父閭欢鎻掍欢浠撳簱
 /agent/dsh-email/
+
+# 渲染与冒烟测试产物（体积大、可再生）
+roadshow/
+smoke-test/

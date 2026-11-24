@@ -1,4 +1,4 @@
-﻿# 小鹈鹕 — 一键构建 Windows 安装包（双击安装即用的 exe）
+# 小鹈鹕 — 一键构建 Windows 安装包（双击安装即用的 exe）
 #
 # 产物：app\dist\TinyPelican-Setup-<版本>.exe
 #   - 内置 Node 运行时（packaging\runtime\node.exe → resources\content\runtime\node.exe），
@@ -36,18 +36,15 @@ if ($SkipVendorInstall) {
   if ($LASTEXITCODE -ne 0) { throw 'vendor 依赖安装失败' }
 }
 if (-not (Test-Path $dshBin)) { throw "内置 DSH 未就绪：$dshBin" }
-foreach ($required in @('dshmarket\package.json', 'dshmarket\lib\index.js', 'dshmarket\cordis.patch.yml', 'dshmarket\client\client.js')) {
-  if (-not (Test-Path (Join-Path $vendor "node_modules\$required"))) {
-    throw "Missing bundled plugin: $required. Run npm install --prefix packaging/vendor before packaging."
-  }
+$pnpmBin = Join-Path $vendor 'node_modules\.bin\pnpm.cmd'
+if (-not (Test-Path $pnpmBin)) {
+  throw "缺少内置 pnpm：$pnpmBin。Run npm install --prefix packaging/vendor before packaging."
 }
 
-# 1.1) 让内置 DSH 认领随包市场包：DSH 的安装作用域只认 @deepseek-ai/dsh 自己的依赖图，
-# 光把 dshmarket 放在 vendor/node_modules 里，profile 一登记就会报
-# 「dsh-market (dshmarket): Cannot find package 'dshmarket'」。
-Step '内置 DSH 依赖声明'
-node (Join-Path $root 'scripts\patch-vendor-dsh.js') $dshBin
-if ($LASTEXITCODE -ne 0) { throw '内置 DSH 依赖修补失败' }
+# 1.1) 市场插件（dshmarket）不随包带离线副本：首次启动由 DSH 自己的
+# `dsh plugin --profile web add dshmarket@<range>` 从 npm 安装（见
+# core/agent/dsh-bundled-plugins.js）。安装包里只需要内置 pnpm，上面已校验。
+Write-Host "内置 pnpm 已就绪：$pnpmBin"
 
 # 1.2) 随包 DSH 插件：浏览器半边是已构建好的 CJS bundle（无需 tsc/tsdown），
 # 只校验产物齐全，避免装出一个「插件页少一个入口」的包。

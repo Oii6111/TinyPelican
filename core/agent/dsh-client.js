@@ -304,6 +304,34 @@ function ensureLocalProfileDependencies({ dshHome = DEFAULT_DSH_HOME, profile = 
   return { ok: true, repaired };
 }
 
+// DSH 的插件安装（`dsh plugin ...`）会把参数转发给 PATH 上的 pnpm；DSH 自己不带 pnpm。
+// 安装包里随带了一份（packaging/vendor 的依赖），这里把它放到 PATH 最前面，
+// 用户机器上就不用另装 pnpm；开发态则用仓库里那份。
+function vendorBinDirectory() {
+  for (const candidate of [
+    path.join(PROJECT_ROOT, 'vendor', 'node_modules', '.bin'),
+    path.join(PROJECT_ROOT, 'packaging', 'vendor', 'node_modules', '.bin')
+  ]) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {}
+  }
+  return '';
+}
+
+function withVendorBin(env) {
+  const directory = vendorBinDirectory();
+  if (!directory) return env;
+  const key = Object.keys(env).find((name) => name.toLowerCase() === 'path') || 'PATH';
+  const normalize = (value) => {
+    try { return path.resolve(value).toLowerCase(); } catch { return String(value).toLowerCase(); }
+  };
+  const parts = String(env[key] || '').split(path.delimiter).filter(Boolean);
+  if (!parts.some((part) => normalize(part) === normalize(directory))) parts.unshift(directory);
+  env[key] = parts.join(path.delimiter);
+  return env;
+}
+
 // 构造 DSH 子进程环境变量；同时把本机 DSH 配置同步到项目 DSH_HOME。
 function buildDshEnv(dshHome, config) {
   syncDshHomeConfig(dshHome);
@@ -341,7 +369,7 @@ function buildDshEnv(dshHome, config) {
   try {
     systemProxy.applyToEnv(env);
   } catch {}
-  return env;
+  return withVendorBin(env);
 }
 
 function dshPackageVersion(binPath) {
@@ -691,6 +719,8 @@ module.exports = {
   runDshTask,
   findDshBin,
   buildDshEnv,
+  withVendorBin,
+  vendorBinDirectory,
   writeGeneratedDshSettings,
   effectiveEngineProvider,
   routeModelFacts,

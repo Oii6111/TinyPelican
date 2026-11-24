@@ -56,6 +56,7 @@ body { background: #ffffff !important; }
 .tp-dsh-sidebar button { font-family: inherit; }
 .tp-dsh-overlays { position: fixed; inset: 0; pointer-events: none; z-index: 100; }
 .tp-dsh-overlays > * { pointer-events: auto; }
+.tp-dsh-plugins { height: 100%; min-width: 0; min-height: 0; font-family: inherit; }
 .tp-dsh-settings { min-width: 0; font-size: 14px; }
 .tp-dsh-settings > [hidden] { display: none !important; }
 .tp-appearance-row { display: flex; align-items: center; justify-content: space-between; min-height: 72px; border-bottom: 1px solid #f0ded9; }
@@ -64,11 +65,23 @@ body { background: #ffffff !important; }
 :host([hidden]) { display: none; }
 .tp-coach-browser { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
 .tp-coach-browser > :last-child:not(.tp-coach-contact) { flex: 1; min-height: 0; }
-.tp-coach-contact { padding: 10px 8px; color: #624746; }
-.tp-coach-contact label { display: grid; gap: 7px; font-size: 12px; font-weight: 600; }
-.tp-coach-contact select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #e5c9c3; border-radius: 10px; background: #fffaf8; color: #624746; font: inherit; }
-.tp-coach-contact-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; color: #8a706c; font-size: 11px; }
-.tp-coach-contact button, .tp-coach-picker > button { background: #fff0ed; color: #99514d; border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.tp-coach-contact { padding: 10px 8px 8px; color: #624746; overflow-y: auto; min-height: 100px; max-height: 55%; flex-shrink: 0; }
+.tp-coach-picker .tp-coach-contact { max-height: 60vh; }
+.tp-coach-contact-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; font-size: 13px; }
+.tp-coach-refresh { border: 0; border-radius: 6px; padding: 4px 7px; background: transparent; color: #a35a54; cursor: pointer; font: inherit; font-size: 11px; }
+.tp-coach-refresh:hover { background: #fff0ed; }
+.tp-coach-contact-list { display: grid; gap: 3px; }
+.tp-coach-contact-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; border: 0; border-radius: 9px; padding: 9px 10px; background: transparent; color: #624746; cursor: pointer; text-align: left; font: inherit; }
+.tp-coach-contact-item:hover { background: #fff4f1; }
+.tp-coach-contact-item:focus-visible { outline: 2px solid #b96760; outline-offset: -2px; }
+.tp-coach-contact-item.is-active { background: #ffe9e5; color: #8a4945; font-weight: 600; }
+.tp-coach-contact-item:disabled { cursor: wait; opacity: .65; }
+.tp-coach-contact-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-coach-contact-item small { margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9b817b; font-size: 10px; font-weight: 400; }
+.tp-coach-contact-placeholder { margin: 4px 8px; color: #9b817b; font-size: 11px; }
+.tp-coach-contact-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0 4px; color: #8a706c; font-size: 11px; }
+.tp-coach-contact button, .tp-coach-picker > button { cursor: pointer; }
+.tp-coach-picker > button { margin: 4px 8px 8px; border: 0; border-radius: 6px; padding: 5px 8px; background: #fff0ed; color: #99514d; }
 .tp-coach-contact [role="alert"] { color: #a44742; font-size: 12px; overflow-wrap: anywhere; }
 .tp-coach-picker { position: absolute; top: 36px; left: 0; width: min(320px, 85vw); padding: 8px; border: 1px solid #f0ded9; border-radius: 12px; background: #fffaf8; box-shadow: 0 8px 30px #62474620; z-index: 50; }
-.tp-coach-empty { padding: 24px; text-align: center; color: #8a706c; background: #fffaf8; border-radius: 12px; }
+.tp-coach-empty { padding: 24px; text-align: center; color: #8a706c; background: #ffffff; border-radius: 12px; }

@@ -19,6 +19,5 @@ function run(args) {
 
 if (!npmCli) throw new Error('Run npm install from the project root.');
 run([npmCli, '--prefix', 'packaging/vendor', 'install', '--include=dev']);
-run([path.join(root, 'scripts/patch-vendor-dsh.js')]);
 run([npmCli, '--prefix', 'app', 'install', '--include=dev']);
 run(['-e', 'require("./app/node_modules/electron")']);

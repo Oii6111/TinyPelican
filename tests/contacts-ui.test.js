@@ -159,8 +159,8 @@ test('AI 画像完成后自动显示，正在手工编辑的内容不会被刷�
   } finally { view?.hide(); fixture.restore(); }
 });
 
-test('聊天按日分组、合并连续时间，历史加载保持顺序，按已加载日期筛选并导出', async () => {
-  const contact = { name: '联系人', messages: 4 };
+test('聊天按日分组，线下转写带来源颜色，历史加载保持顺序并可筛选导出', async () => {
+  const contact = { name: '联系人', messages: 5 };
   const calls = [];
   const fixture = setup(async (url) => {
     calls.push(url);
@@ -170,6 +170,7 @@ test('聊天按日分组、合并连续时间，历史加载保持顺序，按�
       return { messages: [
         { id: 2, ts: '2026-09-25T20:32:00', name: '我', content: '刚想说', isOwner: true },
         { id: 3, ts: '2026-09-25T20:33:00', name: '我', content: '要么就是哪吒', isOwner: true },
+        { id: 5, ts: '2026-09-25T20:34:00', name: '我', content: '线下见面聊', isOwner: true, source: 'aiworks' },
         { id: 4, ts: '2026-09-25T20:44:00', name: contact.name, content: '[图片]', type: 'image', isOwner: false }
       ], hasMore: true };
     }
@@ -186,12 +187,16 @@ test('聊天按日分组、合并连续时间，历史加载保持顺序，按�
     await byClass(fixture.root, 'wechat-contact-item')[0].click();
     await settle();
     assert.equal(byClass(fixture.root, 'contact-date-divider').length, 1);
-    assert.equal(byClass(fixture.root, 'wechat-msg-body').flatMap((entry) => entry.children.filter((child) => child.tagName === 'time')).length, 2);
+    assert.equal(byClass(fixture.root, 'wechat-msg-body').flatMap((entry) => entry.children.filter((child) => child.tagName === 'time')).length, 3);
     assert.equal(byClass(fixture.root, 'continued').length, 1);
+    const offline = byClass(fixture.root, 'offline');
+    assert.equal(offline.length, 1);
+    assert.match(offline[0].textContent, /线下录音转写.*线下见面聊/);
+    assert.equal(byClass(offline[0], 'continued').length, 0);
     assert.match(byClass(fixture.root, 'contact-image-placeholder')[0].textContent, /原图暂不可用/);
     assert.equal(fixture.root.all().filter((entry) => entry.tagName === 'img').length, 0);
     await button(fixture.root, '查看更多聊天记录').click();
-    assert.deepEqual(byClass(fixture.root, 'wechat-bubble').map((entry) => entry.textContent), ['更早的聊天', '刚想说', '要么就是哪吒', '图片原图暂不可用']);
+    assert.deepEqual(byClass(fixture.root, 'wechat-bubble').map((entry) => entry.textContent), ['更早的聊天', '刚想说', '要么就是哪吒', '线下见面聊', '图片原图暂不可用']);
     assert.equal(byClass(fixture.root, 'contact-date-divider').length, 2);
     assert.equal(button(fixture.root, '查看更多聊天记录'), undefined);
     const filter = byClass(fixture.root, 'contact-date-filter')[0];

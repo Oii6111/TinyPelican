@@ -376,8 +376,21 @@ function ownLaunch(bin) {
     proxySummary = systemProxy.applyToEnv(childEnv).summary;
   } catch {}
   if (proxySummary) say('出站代理：' + proxySummary);
-  // 和核心启动时同一套随包插件自举：否则手工启动会看见
-  // 「dsh-market (dshmarket): Cannot find package 'dshmarket'」
+  // dsh 的插件安装（dsh plugin ...）会把参数转发给 PATH 上的 pnpm；pnpm 随安装包放在
+  // content/vendor/node_modules/.bin 里。和核心启动时保持一致，手工启动也找得到它。
+  try {
+    const vendorBin = path.join(CONTENT, 'vendor', 'node_modules', '.bin');
+    if (fs.existsSync(vendorBin)) {
+      const key = Object.keys(childEnv).find((name) => name.toLowerCase() === 'path') || 'PATH';
+      const parts = String(childEnv[key] || '').split(path.delimiter).filter(Boolean);
+      const normalize = (value) => { try { return path.resolve(value).toLowerCase(); } catch { return String(value).toLowerCase(); } };
+      if (!parts.some((part) => normalize(part) === normalize(vendorBin))) parts.unshift(vendorBin);
+      childEnv[key] = parts.join(path.delimiter);
+    }
+  } catch {}
+  // 和核心启动时同一套随包插件自举：入口插件随包复制进 profile，市场本体
+  // （dshmarket）由 DSH 自己的 `dsh plugin add` 从 npm 安装。否则手工启动时
+  // 会看到「dsh-market (dshmarket): Cannot find package 'dshmarket'」。
   try {
     const bundled = fs.existsSync(path.join(CONTENT, 'core', 'agent', 'dsh-bundled-plugins.js'))
       ? require(path.join(CONTENT, 'core', 'agent', 'dsh-bundled-plugins.js'))

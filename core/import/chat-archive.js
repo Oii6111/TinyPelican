@@ -335,7 +335,7 @@ async function importChatArchives({ paths = [], config = null, dryRun = false, c
     }
     // 一个文件 = 一段会话：联系优先取消息里唯一的「非自己昵称」，
     // 拿不到再用文件名推断（「与张三的聊天记录.txt」）。
-    const derived = getBatchContact(messages, [...selfNicknames, ...(parsed.ownerNames || [])]);
+    const derived = messages.find(message => message.isOwner === false)?.name || getBatchContact(messages, [...selfNicknames, ...(parsed.ownerNames || [])]);
     const isForwardExport = format === 'wechat-forward';
     const resolved = derived || parsed.contactHint || contactHint || '';
     const finalContact = contactOverride || resolved || (isForwardExport ? unassignedContact : '');

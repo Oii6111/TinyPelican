@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>小鹈鹕 情感大师 · 产品介绍</title>
+<link rel="icon" href="logo.png" />
+<style>
+:root{
+  --bg:#fffaf7; --bg2:#fdf1ec; --ink:#3a2724; --ink2:#6e5550; --muted:#a08a85;
+  --line:#f0dcd5; --card:#ffffff; --accent:#d9857a; --accent-d:#b9584b; --accent-soft:#fff0ed;
+  --me:#3b6fd1; --her:#c95d4f; --good:#2f8a5b; --dark:#22171a; --dark2:#2e2023;
+  --radius:22px; --shadow:0 24px 60px -28px rgba(120,60,50,.35);
+  --sans:"PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.65;-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+a{color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:50;background:rgba(255,250,247,.82);backdrop-filter:blur(14px);border-bottom:1px solid transparent;transition:border-color .3s}
+.nav.scrolled{border-color:var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:28px;height:68px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;text-decoration:none}
+.brand img{width:34px;height:34px;object-fit:contain}
+.nav-links{display:flex;gap:26px;margin-left:auto;font-size:14.5px;color:var(--ink2)}
+.nav-links a{text-decoration:none}
+.nav-links a:hover{color:var(--accent-d)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:4px 11px;border-radius:999px;letter-spacing:.02em}
+.pill.live{background:#e8f5ee;color:var(--good)}
+.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px rgba(47,138,91,.18)}
+.pill.demo{background:#fff1d8;color:#9a5b00}
+.pill.demo::before{content:"◆";font-size:9px}
+.pill.dark{background:rgba(255,255,255,.1);color:#ffd9a8}
+
+/* hero */
+.hero{position:relative;padding:88px 0 40px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-30% -10% auto auto;width:780px;height:780px;border-radius:50%;background:radial-gradient(closest-side,#ffd9cf 0%,rgba(255,217,207,0) 70%);z-index:-1}
+.hero::after{content:"";position:absolute;left:-200px;top:260px;width:620px;height:620px;border-radius:50%;background:radial-gradient(closest-side,#ffe9d6,rgba(255,233,214,0) 70%);z-index:-1}
+.eyebrow{font-size:14px;font-weight:700;color:var(--accent-d);letter-spacing:.12em}
+.hero h1{font-size:clamp(40px,6vw,76px);line-height:1.12;margin:18px 0 22px;font-weight:900;letter-spacing:-.01em}
+.hero h1 em{font-style:normal;background:linear-gradient(100deg,#d0675a,#e9a15f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{font-size:20px;color:var(--ink2);max-width:640px;margin:0 0 34px}
+.hero-cta{display:flex;gap:14px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 24px;border-radius:14px;font-weight:700;font-size:15.5px;text-decoration:none;transition:transform .2s,box-shadow .2s}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 12px 28px -12px rgba(201,93,79,.8)}
+.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.btn:hover{transform:translateY(-2px)}
+.hero-stats{display:flex;gap:40px;margin:44px 0 0;flex-wrap:wrap}
+.hero-stats b{display:block;font-size:30px;font-weight:900;color:var(--ink)}
+.hero-stats span{font-size:13.5px;color:var(--muted)}
+
+.device{margin-top:64px;border-radius:20px;background:#fff;border:1px solid var(--line);box-shadow:0 50px 120px -40px rgba(120,60,50,.45);overflow:hidden;position:relative}
+.device .bar{height:38px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#fbf3f0;border-bottom:1px solid var(--line)}
+.device .bar i{width:11px;height:11px;border-radius:50%;background:#f1c9c0}
+.device .bar i:nth-child(2){background:#f3dcb0}.device .bar i:nth-child(3){background:#cfe3c9}
+.device .bar span{margin-left:12px;font-size:12px;color:var(--muted)}
+.real-tag{position:absolute;right:14px;top:6px;font-size:11.5px;color:var(--good);font-weight:700;background:#e8f5ee;padding:3px 9px;border-radius:999px}
+
+/* section heads */
+section{padding:110px 0}
+.sec-head{max-width:760px;margin-bottom:56px}
+.sec-head h2{font-size:clamp(30px,4vw,46px);line-height:1.2;margin:14px 0 16px;font-weight:900}
+.sec-head p{font-size:17.5px;color:var(--ink2);margin:0}
+
+/* flow strip */
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:10px}
+.flow .step{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px;position:relative}
+.flow .step .n{font-size:13px;font-weight:800;color:var(--accent-d)}
+.flow .step h4{margin:8px 0 6px;font-size:18px}
+.flow .step p{margin:0;font-size:14px;color:var(--ink2)}
+.flow .step:not(:last-child)::after{content:"→";position:absolute;right:-16px;top:50%;transform:translateY(-50%);color:var(--accent);font-weight:900;z-index:2}
+
+/* feature rows */
+.feature{display:grid;grid-template-columns:5fr 7fr;gap:56px;align-items:center;margin-bottom:110px}
+.feature:last-child{margin-bottom:0}
+.feature.rev{grid-template-columns:7fr 5fr}
+.feature.rev .copy{order:2}
+.feature .copy h3{font-size:30px;line-height:1.25;margin:14px 0 14px;font-weight:900}
+.feature .copy p{color:var(--ink2);font-size:16.5px;margin:0 0 18px}
+.feature ul{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.feature li{display:flex;gap:10px;font-size:15px;color:var(--ink)}
+.feature li::before{content:"";flex:none;width:18px;height:18px;margin-top:3px;border-radius:6px;background:var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23c95d4f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+.shot{border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff;cursor:zoom-in;transition:transform .35s}
+.shot:hover{transform:translateY(-4px)}
+.shot figcaption{font-size:12px;color:var(--muted);padding:9px 14px;border-top:1px solid var(--line);display:flex;justify-content:space-between}
+figure{margin:0}
+
+/* demo divider */
+.divider{background:var(--dark);color:#f6e9e4;padding:120px 0 90px;position:relative;overflow:hidden}
+.divider::before{content:"";position:absolute;width:900px;height:900px;right:-300px;top:-400px;border-radius:50%;background:radial-gradient(closest-side,rgba(217,133,122,.35),rgba(217,133,122,0) 70%)}
+.divider .sec-head{position:relative}
+.divider .sec-head p{color:#cdb7b1}
+.divider h2 em{font-style:normal;color:#ffb39f}
+.notice{display:flex;gap:14px;align-items:flex-start;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 20px;font-size:14px;color:#dcc6c0;max-width:760px;position:relative}
+.notice b{color:#ffd9a8}
+
+/* VOICE DEMO */
+.voice{background:linear-gradient(180deg,var(--dark) 0%,#2a1c1f 100%);color:#f6e9e4;padding:40px 0 120px}
+.voice .sec-head p{color:#cdb7b1}
+.voice h3.k{font-size:15px;letter-spacing:.14em;color:#ffb39f;margin:0}
+.stage{display:grid;grid-template-columns:300px 1fr 340px;gap:20px;margin-top:20px}
+.panel{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:22px;position:relative}
+.panel h5{margin:0 0 14px;font-size:13px;color:#bfa7a1;font-weight:700;letter-spacing:.06em;display:flex;align-items:center;justify-content:space-between}
+.hw{display:flex;flex-direction:column;align-items:center;text-align:center}
+.hw-visual{position:relative;width:200px;height:200px;margin:8px 0 16px}
+.pendant{position:absolute;left:50%;top:50%;width:92px;height:92px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7f2,#e8cfc6 55%,#b88e83);box-shadow:inset 0 -6px 14px rgba(0,0,0,.25),0 10px 30px rgba(0,0,0,.45)}
+.pendant::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:#5ce39a;box-shadow:0 0 12px #5ce39a}
+.ring{position:absolute;left:50%;top:50%;border-radius:50%;border:1.5px solid rgba(255,179,159,.5);transform:translate(-50%,-50%);animation:ring 2.4s infinite ease-out}
+.ring:nth-child(2){animation-delay:.8s}.ring:nth-child(3){animation-delay:1.6s}
+@keyframes ring{from{width:92px;height:92px;opacity:.9}to{width:200px;height:200px;opacity:0}}
+.paused .ring{animation-play-state:paused}
+.earbud{position:absolute;right:6px;bottom:6px;width:46px;height:58px;border-radius:24px 24px 18px 18px;background:linear-gradient(160deg,#fff,#d9c3bc);box-shadow:0 8px 18px rgba(0,0,0,.4)}
+.earbud::after{content:"";position:absolute;left:14px;top:12px;width:16px;height:16px;border-radius:50%;background:#3a2a2c}
+.hw b{font-size:16px}
+.hw small{color:#bfa7a1;font-size:12.5px;line-height:1.6;display:block;margin-top:6px}
+.spec{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:16px}
+.spec div{background:rgba(255,255,255,.05);border-radius:12px;padding:9px 6px;font-size:12px;color:#d8c3bd}
+.spec div b{display:block;font-size:14px;color:#fff}
+.consent{margin-top:14px;font-size:12px;color:#9fe6bf;display:flex;align-items:center;gap:6px}
+
+.transcript{height:470px;overflow:hidden;display:flex;flex-direction:column}
+.tlist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:6px;scrollbar-width:none}
+.tlist::-webkit-scrollbar{display:none}
+.msg{display:flex;gap:10px;align-items:flex-start;animation:pop .45s ease both}
+.msg .who{flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
+.msg.me .who{background:var(--me)}
+.msg.her .who{background:var(--her)}
+.msg .body{font-size:14.5px;line-height:1.6;color:#f3e4df}
+.msg .meta{font-size:11.5px;color:#9e8882}
+.msg .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:6px;margin-left:6px;background:rgba(255,255,255,.08);color:#ffcfae}
+.typing{display:inline-flex;gap:3px;margin-left:4px}
+.typing i{width:4px;height:4px;border-radius:50%;background:#cdb7b1;animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.2}}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.wave{display:flex;align-items:center;gap:3px;height:34px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.wave i{flex:1;border-radius:2px;background:linear-gradient(#ffb39f,#c95d4f);height:20%;transition:height .15s}
+.ctrl{display:flex;gap:10px;align-items:center}
+.ctrl{flex:none}.ctrl button{white-space:nowrap;font:inherit;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:5px 12px;cursor:pointer}
+.ctrl button:hover{background:rgba(255,255,255,.18)}
+.clock{font-variant-numeric:tabular-nums;color:#fff;font-weight:800}
+
+.coach{height:470px;display:flex;flex-direction:column;gap:12px}
+.tips{flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.tip{background:linear-gradient(135deg,rgba(255,179,159,.16),rgba(255,179,159,.05));border:1px solid rgba(255,179,159,.28);border-radius:14px;padding:12px 14px;animation:pop .5s ease both}
+.tip .tl{font-size:11.5px;font-weight:800;color:#ffb39f;display:flex;justify-content:space-between}
+.tip p{margin:4px 0 0;font-size:13.5px;line-height:1.55;color:#f6e9e4}
+.tip.whisper{border-color:rgba(156,230,191,.35);background:linear-gradient(135deg,rgba(92,227,154,.14),rgba(92,227,154,.04))}
+.tip.whisper .tl{color:#9fe6bf}
+.meters{display:grid;gap:12px}
+.meter label{display:flex;justify-content:space-between;font-size:12px;color:#bfa7a1;margin-bottom:6px}
+.meter label b{color:#fff;font-variant-numeric:tabular-nums}
+.ratio{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;background:transparent}
+.ratio span{display:block;transition:width .6s ease}
+.ratio .a{background:var(--me);border-radius:4px 0 0 4px}
+.ratio .b{background:var(--her);border-radius:0 4px 4px 0}
+.mood-mini{height:46px;width:100%}
+
+/* unify & review */
+.unify{display:grid;grid-template-columns:1fr 1.15fr;gap:24px;margin-top:70px}
+.review-card{background:#fff;color:var(--ink);border-radius:22px;padding:28px;box-shadow:0 40px 80px -40px rgba(0,0,0,.6)}
+.review-card h4{margin:0;font-size:20px}
+.review-card .sub{font-size:13px;color:var(--muted);margin:4px 0 18px}
+.tl-v{position:relative;padding-left:26px;display:grid;gap:14px}
+.tl-v::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl-item{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
+.tl-item::before{content:"";position:absolute;left:-24px;top:15px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+.tl-item.off::before{border-color:var(--me)}
+.tl-item .src{font-size:11.5px;font-weight:800;color:var(--accent-d)}
+.tl-item.off .src{color:var(--me)}
+.tl-item p{margin:3px 0 0;font-size:13.5px;color:var(--ink2)}
+.chart-box{position:relative}
+.chart-box svg{width:100%;height:auto;display:block;overflow:visible}
+.tooltip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;line-height:1.5;padding:7px 10px;border-radius:9px;transform:translate(-50%,-115%);white-space:nowrap;opacity:0;transition:opacity .15s;z-index:5}
+.tooltip.show{opacity:1}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi b{font-size:24px;font-weight:900;display:block;line-height:1.2}
+.kpi span{font-size:12px;color:var(--muted)}
+.next{background:var(--accent-soft);border-radius:14px;padding:14px 16px;font-size:14px}
+.next b{color:var(--accent-d)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--ink2);margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+
+/* CHARM */
+.charm{background:linear-gradient(180deg,#fff6f1,var(--bg))}
+.charm-grid{display:grid;grid-template-columns:440px 1fr;gap:28px;align-items:start}
+.card{background:#fff;border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:var(--shadow)}
+.score{display:flex;align-items:baseline;gap:12px}
+.score b{font-size:64px;font-weight:900;line-height:1}
+.score span{color:var(--muted);font-size:14px}
+.score .up{color:var(--good);font-weight:800;font-size:14px}
+.radar-legend{display:flex;gap:18px;font-size:13px;color:var(--ink2);margin:8px 0 2px}
+.radar-legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.dims{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.dims div{font-size:12.5px;color:var(--ink2);background:var(--bg);border-radius:10px;padding:8px 10px;display:flex;justify-content:space-between}
+.dims b{color:var(--ink)}
+details.table{margin-top:12px;font-size:13px;color:var(--ink2)}
+details.table summary{cursor:pointer;color:var(--accent-d);font-weight:700}
+details.table table{width:100%;border-collapse:collapse;margin-top:8px}
+details.table td,details.table th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+.inputs{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.inputs span{font-size:12px;background:var(--accent-soft);color:var(--accent-d);padding:4px 10px;border-radius:999px;font-weight:700}
+
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{font:inherit;font-size:15px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink2);padding:10px 18px;border-radius:14px;cursor:pointer;transition:all .2s}
+.tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.tabpane{display:none;animation:pop .4s ease both}
+.tabpane.on{display:block}
+.coach-say{display:flex;gap:14px;align-items:flex-start;background:var(--accent-soft);border-radius:18px;padding:16px 18px;margin-bottom:18px}
+.coach-say img{width:40px;height:40px;object-fit:contain;flex:none}
+.coach-say p{margin:0;font-size:15px}
+.coach-say b{color:var(--accent-d)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mini{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}
+.mini h6{margin:0 0 6px;font-size:15.5px}
+.mini p{margin:0;font-size:13.5px;color:var(--ink2)}
+.mini .k{font-size:11.5px;font-weight:800;color:var(--accent-d);letter-spacing:.06em}
+.swatches{display:flex;gap:6px;margin:10px 0}
+.swatches i{width:30px;height:30px;border-radius:9px;border:1px solid rgba(0,0,0,.06)}
+.outfit{display:grid;gap:6px;margin-top:10px}
+.outfit div{border-radius:10px;padding:6px 10px;font-size:13px;color:var(--ink2);background:var(--bg);display:flex;align-items:center;gap:8px}
+.outfit div b{font-size:18px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:6px}
+.day{border-radius:14px;padding:12px 8px;text-align:center;background:var(--bg);border:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.day b{display:block;font-size:13px;color:var(--ink);margin-bottom:4px}
+.day.hot{background:#fff0ed;border-color:#f3c3b9}
+.day.rest{opacity:.65}
+.bars{display:grid;gap:12px;margin-top:6px}
+.bar-row{display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:13px}
+.bar-track{height:10px;border-radius:5px;background:#f6e8e3;position:relative}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--me)}
+.bar-target{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);border-radius:1px}
+.bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+.quote{border-left:3px solid var(--accent);padding:6px 0 6px 14px;margin:10px 0;font-size:14px;color:var(--ink2)}
+.quote s{color:var(--muted)}
+.quote ins{text-decoration:none;color:var(--ink);font-weight:700}
+.progress30{margin-top:34px}
+.p30{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.p30 .mini{position:relative;overflow:hidden}
+.p30 .mini::after{content:attr(data-w);position:absolute;right:12px;top:6px;font-size:44px;font-weight:900;color:#f6e3dd;z-index:0}
+.p30 .mini>*{position:relative;z-index:1}
+
+/* loop */
+.loop{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:10px}
+.loop>div{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px 18px;text-align:center;position:relative}
+.loop>div b{display:block;font-size:17px;margin:10px 0 4px}
+.loop>div span{font-size:13px;color:var(--ink2)}
+.loop>div .ic{font-size:26px}
+.loop>div.st-demo{border-style:dashed;border-color:#efc58e;background:#fffaf1}
+.loop>div:not(:last-child)::after{content:"→";position:absolute;right:-14px;top:50%;transform:translateY(-50%);font-weight:900;color:var(--accent);z-index:2}
+.roadmap{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:60px}
+.roadmap .mini{padding:22px}
+.roadmap .mini h6{font-size:17px;margin-top:10px}
+
+footer{padding:60px 0 70px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer .wrap{display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap}
+
+/* lightbox */
+.lb{position:fixed;inset:0;background:rgba(30,18,20,.86);display:none;align-items:center;justify-content:center;z-index:100;padding:40px;cursor:zoom-out}
+.lb.on{display:flex}
+.lb img{max-width:96vw;max-height:92vh;border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .8s ease,transform .8s ease}
+.reveal.in{opacity:1;transform:none}
+
+@media (max-width:1080px){
+  .stage{grid-template-columns:1fr}
+  .charm-grid,.unify,.feature,.feature.rev{grid-template-columns:1fr}
+  .feature.rev .copy{order:0}
+  .flow,.loop,.p30,.roadmap{grid-template-columns:1fr 1fr}
+  .flow .step::after,.loop>div::after{display:none}
+  .grid3{grid-template-columns:1fr}
+  .nav-links{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="logo.png" alt="" />小鹈鹕 情感大师</a>
+    <div class="nav-links">
+      <a href="#now">已上线功能</a>
+      <a href="#voice">全双工约会助手</a>
+      <a href="#charm">个人魅力系统</a>
+      <a href="#loop">产品闭环</a>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="eyebrow">TINYPELICAN · AI RELATIONSHIP COPILOT</div>
+    <h1>把感受说清楚，<br/>把<em>关系</em>照顾好。</h1>
+    <p class="lead">小鹈鹕情感大师是一个本地优先的 AI 情感副驾驶。在微信里复制一段聊天，它就会整理成关系档案，排出今日行动，并给出懂分寸的沟通建议。下一步，我们把它带到线下约会，也用来帮你提升自己。</p>
+    <div class="hero-cta">
+      <a class="btn primary" href="#now">看真实产品 →</a>
+      <a class="btn ghost" href="#voice">看路演 Demo</a>
+    </div>
+    <div class="hero-stats">
+      <div><b>0 次</b><span>手动填表：聊天自动沉淀为画像</span></div>
+      <div><b>1–2 条</b><span>每位联系人每日精准行动</span></div>
+      <div><b>100%</b><span>建议由你决定，从不自动发送</span></div>
+      <div><b>本地</b><span>数据存于你的电脑，模型自带 Key</span></div>
+    </div>
+
+    <figure class="device reveal">
+      <div class="bar"><i></i><i></i><i></i><span>小鹈鹕 情感大师 · 全局驾驶舱</span></div>
+      <span class="real-tag">● 真实产品截图</span>
+      <img src="shots/home.png" alt="小鹈鹕首页：全局驾驶舱、剪贴板自动导入与今日行动" data-zoom />
+    </figure>
+  </div>
+</header>
+
+<!-- HOW -->
+<section style="padding-top:60px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="pill live">已上线 · v0.4</span>
+      <h2>不用改变习惯，关系记忆会自己长出来</h2>
+      <p>不需要新 App，也不需要手动录入。你照常用微信聊天，复制一段对话，后面的整理工作交给小鹈鹕。</p>
+    </div>
+    <div class="flow reveal">
+      <div class="step"><div class="n">01 · 采集</div><h4>微信复制即导入</h4><p>剪贴板自动识别聊天格式，按昵称区分你和对方，自动去重并归档到联系人。</p></div>
+      <div class="step"><div class="n">02 · 理解</div><h4>关系画像与话题</h4><p>AI 提炼对方的身份、近况、兴趣和边界，按时间线整理聊过的话题。</p></div>
+      <div class="step"><div class="n">03 · 行动</div><h4>今日行动推荐</h4><p>结合关系目标和近况，每位联系人每天给出一到两条具体可做的事。</p></div>
+      <div class="step"><div class="n">04 · 指导</div><h4>AI 情感大师</h4><p>基于这段关系的完整上下文，帮你拆解局面、准备话术、陪你复盘。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- NOW: real features -->
+<section id="now" style="padding-top:20px">
+  <div class="wrap">
+
+    <div class="feature reveal">
+      <div class="copy">
+        <span class="pill live">已上线</span>
+        <h3>今日行动：今天该对谁做什么</h3>
+        <p>每天早上，小鹈鹕会根据画像、关系目标和最近的聊天，给每段关系排出今天的行动。每条都标明类型，比如「接续聊天」「新话题」「沟通修复」。</p>
+        <ul>
+          <li>每天固定一份，可手动更新，支持完成、忽略和撤销</li>
+          <li>点「查看详细计划」，会直接进入这段关系的 AI 教练会话</li>
+          <li>资料不足时会如实说明，不硬编建议</li>
+        </ul>
+      </div>
+      <figure class="shot"><img src="shots/home-actions.png" alt="今日行动列表与全部关系概览" data-zoom /><figcaption><span>首页 · 今日行动 / 全部关系</span><span>真实运行截图</span></figcaption></figure>
+    </div>
+
+    <div class="feature rev reveal">
+      <div class="copy">
+        <span class="pill live">已上线</span>
+        <h3>关系看板：每段关系的状态和方向</h3>
+        <p>阶段、状态、最近联系时间和消息累计都在一屏里。写下你对这段关系的目标，后面所有建议都会围着这个目标给。</p>
+        <ul>
+          <li>关系阶段与「需要关注」状态提示</li>
+          <li>「我们现在的方向」：你自己定的关系目标与相处备忘</li>
+          <li>一键进入：帮我想想怎么回复 / 理解彼此的感受 / 复盘最近的聊天</li>
+        </ul>
+      </div>
+      <figure class="shot"><img src="shots/relationships.png" alt="我的关系：联系人看板" data-zoom /><figcaption><span>我的关系 · 看板</span><span>真实运行截图</span></figcaption></figure>
+    </div>
+
+    <div class="feature reveal">
+      <div class="copy">
+        <span class="pill live">已上线</span>
+        <h3>画像与话题总结：聊过的都记得</h3>
+        <p>AI 按时间线总结你们聊过的话题，并标注覆盖了多少条消息、更新到什么时候。画像由 AI 起草，你可以随时修改，用得越久越准。</p>
+        <ul>
+          <li>聊天话题按日期分段总结，可展开查看全部</li>
+          <li>具体画像支持手动编辑或一键重新分析</li>
+          <li>所有数据存在本地 SQLite，不上传到第三方</li>
+        </ul>
+      </div>
+      <figure class="shot"><img src="shots/profile.png" alt="联系人画像与聊天话题总结" data-zoom /><figcaption><span>我的关系 · 画像</span><span>真实运行截图</span></figcaption></figure>
+    </div>
+
+    <div class="feature rev reveal">
+      <div class="copy">
+        <span class="pill live">已上线</span>
+        <h3>AI 情感大师：懂这段关系的教练</h3>
+        <p>每位联系人都有自己的咨询空间，教练能看到你们的聊天、画像和目标。它会说清楚为什么这样建议，需要你补充信息时会直接问，而不是硬给一套万能话术。</p>
+        <ul>
+          <li>咨询记录按联系人保存，随时回看</li>
+          <li>给出决策选项、复查时间点和需要你确认的关键问题</li>
+          <li>回复建议悬浮窗可一键回填，但永远不会自动发送</li>
+        </ul>
+      </div>
+      <figure class="shot"><img src="shots/coach-session.png" alt="AI 情感大师咨询会话" data-zoom /><figcaption><span>AI 情感大师 · 专属会话</span><span>真实运行截图</span></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- DEMO DIVIDER -->
+<div class="divider">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="pill dark">◆ 路演 Demo · 下一阶段</span>
+      <h2>从线上聊天，<br/>走到<em>线下约会</em>和<em>你自己</em>。</h2>
+      <p>聊天记录只是关系的一部分。真正决定关系走向的，往往是见面时的那几个小时，还有你是一个什么样的人。下面两项是正在规划的能力，以交互 Demo 的形式展示。</p>
+    </div>
+    <div class="notice reveal"><span>⚠️</span><div><b>以下为概念演示：</b>内容为模拟数据，功能尚未上线。与思必驰的硬件合作为规划方案，具体形态以实际落地为准。</div></div>
+  </div>
+</div>
+
+<!-- DEMO 1: VOICE -->
+<section class="voice" id="voice">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h3 class="k">DEMO 01 · 小鹈鹕 × 思必驰</h3>
+      <h2>全双工语音约会助手</h2>
+      <p>基于思必驰的语音硬件与全双工对话能力：约会时，设备在本地完成双人分离转写，小鹈鹕实时理解对话，在你需要的时候通过耳机轻声提示。散场后，线下对话和线上聊天汇入同一份关系档案，自动生成复盘。</p>
+    </div>
+
+    <div class="stage reveal" id="stage">
+      <!-- hardware -->
+      <div class="panel hw">
+        <h5 style="width:100%"><span>思必驰语音硬件</span><span class="pill dark" style="font-size:11px">规划</span></h5>
+        <div class="hw-visual">
+          <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+          <div class="pendant"></div>
+          <div class="earbud"></div>
+        </div>
+        <b>领夹拾音器 + 单耳私语耳机</b>
+        <small>双麦阵列拾音 · 本地降噪与说话人分离<br/>全双工：边听边想，随时插入或安静</small>
+        <div class="spec">
+          <div><b>&lt; 800ms</b>端到端提示延迟</div>
+          <div><b>2 人</b>实时说话人分离</div>
+          <div><b>本地</b>原始音频不出设备</div>
+          <div><b>耳语</b>只有你能听到</div>
+        </div>
+        <div class="consent">● 约会前双方知情同意 · 指示灯常亮 · 一键暂停</div>
+      </div>
+
+      <!-- transcript -->
+      <div class="panel transcript">
+        <h5><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">实时转写 · 周六 19:30 · 林夏</span>
+          <span class="ctrl"><span class="clock" id="clock">00:00</span><button id="playBtn">暂停</button><button id="replayBtn">重播</button></span></h5>
+        <div class="tlist" id="tlist"></div>
+        <div class="wave" id="wave"></div>
+      </div>
+
+      <!-- coach -->
+      <div class="panel coach">
+        <h5><span>小鹈鹕实时策略</span><span style="color:#9fe6bf">● 在线</span></h5>
+        <div class="meters">
+          <div class="meter">
+            <label><span><span style="color:#8fb0ee">■</span> 我 <b id="rMe">50%</b></span><span>说话占比</span><span>她 <b id="rHer">50%</b> <span style="color:#ee9d92">■</span></span></label>
+            <div class="ratio"><span class="a" id="barMe" style="width:50%"></span><span class="b" id="barHer" style="width:50%"></span></div>
+          </div>
+          <div class="meter">
+            <label><span>对方投入度</span><b id="moodVal">—</b></label>
+            <svg class="mood-mini" id="moodMini" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+        <div class="tips" id="tips"></div>
+      </div>
+    </div>
+
+    <div class="unify">
+      <div class="review-card reveal">
+        <h4>线上 + 线下，统一成一条关系时间线</h4>
+        <div class="sub">林夏 · 自动合并 · 所有来源同一份档案</div>
+        <div class="tl-v">
+          <div class="tl-item"><div class="src">💬 微信聊天 · 11/12</div><p>初次认识，聊到工作和通勤；她提到周末想去看展。</p></div>
+          <div class="tl-item"><div class="src">💬 微信聊天 · 11/14</div><p>约定周六晚餐，地点她选，提前说了「不吃香菜」。</p></div>
+          <div class="tl-item off"><div class="src">🎙 线下约会 · 11/21 · 1 小时 52 分</div><p>聊了陶艺课、她的猫「年糕」、想去大理；你主动约了下周看展，她答应了。</p></div>
+          <div class="tl-item"><div class="src">🤖 AI 情感大师 · 11/21 22:40</div><p>生成约会复盘，更新画像 +5 条，新增日程「11/29 看展」。</p></div>
+          <div class="tl-item"><div class="src">📅 日程 · 11/29</div><p>周六看展，提前一天提醒你查好展讯和交通。</p></div>
+        </div>
+      </div>
+
+      <div class="review-card reveal">
+        <h4>约会复盘 · 林夏 · 11/21</h4>
+        <div class="sub">融合线下 1 小时 52 分对话与 82 条微信聊天</div>
+        <div class="chart-box" id="reviewChart">
+          <div style="font-size:13px;font-weight:800;margin-bottom:4px">对方投入度曲线（0–100）</div>
+          <svg id="reviewSvg" viewBox="0 0 560 210"></svg>
+          <div class="tooltip" id="reviewTip"></div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><b>46 : 54</b><span>说话占比（我 : 她）· 很均衡</span></div>
+          <div class="kpi"><b>3 次</b><span>她主动开启新话题</span></div>
+          <div class="kpi"><b>+5</b><span>新的画像信息写入档案</span></div>
+        </div>
+        <div class="next"><b>下一步建议：</b>今晚 22:00 前发一条简短的感谢，提一句「年糕」的照片，不要长篇复盘约会。周三再确认看展时间。她在意分寸感，节奏宁慢勿急。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DEMO 2: CHARM -->
+<section class="charm" id="charm">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="pill demo">路演 Demo · 规划中</span>
+      <h2>个人魅力评估系统 + AI 形象顾问</h2>
+      <p>想让关系变好，最后还是要落到自己身上。小鹈鹕会结合你的照片、穿搭、运动数据和真实聊天记录，评估你在六个维度上的表现。AI 情感大师再据此给出包装、展示和行动建议，一步步提升你的魅力。</p>
+    </div>
+
+    <div class="charm-grid">
+      <div class="card reveal">
+        <div style="font-size:13px;color:var(--muted);font-weight:700">综合魅力指数</div>
+        <div class="score"><b id="scoreNum">68</b><span>/ 100</span><span class="up">30 天目标 82 ↑14</span></div>
+        <div class="radar-legend"><span><i style="background:var(--me)"></i>当前</span><span><i style="background:var(--her)"></i>30 天目标</span></div>
+        <div class="chart-box">
+          <svg id="radar" viewBox="0 0 400 360"></svg>
+          <div class="tooltip" id="radarTip"></div>
+        </div>
+        <details class="table"><summary>查看数据表</summary>
+          <table id="radarTable"><thead><tr><th>维度</th><th>当前</th><th>30 天目标</th></tr></thead><tbody></tbody></table>
+        </details>
+        <div class="inputs"><span>📷 3 张日常照片</span><span>👕 衣橱 12 件</span><span>⌚ 运动手环</span><span>💬 3,186 条真实聊天</span></div>
+      </div>
+
+      <div class="reveal">
+        <div class="tabs" id="tabs">
+          <button class="on" data-t="style">👔 穿搭形象</button>
+          <button data-t="fit">💪 健身计划</button>
+          <button data-t="talk">🗣 谈吐表达</button>
+          <button data-t="show">✨ 自我展示</button>
+        </div>
+
+        <div class="tabpane on" data-p="style">
+          <div class="coach-say"><img src="logo.png" alt=""/><p>你的衣橱里 <b>70% 是黑灰色的宽松卫衣</b>，舒服，但第一次见面显得有点没精神。建议换成<b>暖调大地色和干净的版型</b>，跟你温和的性格也更搭。</p></div>
+          <div class="grid3">
+            <div class="mini"><div class="k">个人色彩</div><h6>暖秋型 · 柔和中明度</h6>
+              <div class="swatches"><i style="background:#8a5a3c"></i><i style="background:#c49a6c"></i><i style="background:#e8d8c3"></i><i style="background:#5f6b4e"></i><i style="background:#2f3e55"></i></div>
+              <p>少用纯黑贴脸，换成深咖或藏青，肤色看起来会更好。</p></div>
+            <div class="mini"><div class="k">场景搭配 · 周六看展</div><h6>松弛但用心</h6>
+              <div class="outfit"><div><b>🧥</b>燕麦色针织开衫</div><div><b>👕</b>白色圆领 T</div><div><b>👖</b>深色直筒裤</div></div>
+              <p style="margin-top:10px">现有衣橱能凑出 2 套，另外只需补 1 件开衫。</p></div>
+            <div class="mini"><div class="k">细节清单</div><h6>3 个最快见效的改变</h6>
+              <p>① 剪一个侧边稍短的发型<br/>② 换一双干净的白色皮面板鞋<br/>③ 选一款木质调淡香，喷在手腕</p></div>
+          </div>
+        </div>
+
+        <div class="tabpane" data-p="fit">
+          <div class="coach-say"><img src="logo.png" alt=""/><p>手环数据显示你<b>日均 4,100 步，久坐时间偏长</b>，照片里也能看出有点含胸。先用 4 周把<b>体态和精气神</b>练出来，不追求练成大块头。</p></div>
+          <div class="mini">
+            <div class="k">第 1 周 · 体态唤醒</div>
+            <div class="week">
+              <div class="day hot"><b>周一</b>上背+核心<br/>35 分钟</div>
+              <div class="day"><b>周二</b>快走<br/>8,000 步</div>
+              <div class="day hot"><b>周三</b>下肢+臀<br/>35 分钟</div>
+              <div class="day rest"><b>周四</b>拉伸<br/>15 分钟</div>
+              <div class="day hot"><b>周五</b>全身循环<br/>30 分钟</div>
+              <div class="day"><b>周六</b>看展走路<br/>自然达标</div>
+              <div class="day rest"><b>周日</b>休息<br/>早睡</div>
+            </div>
+          </div>
+          <div class="grid3" style="margin-top:14px">
+            <div class="mini"><div class="k">体态</div><h6>每天 2 次靠墙站</h6><p>每次 3 分钟，改善含胸，拍照显高 2–3 cm。</p></div>
+            <div class="mini"><div class="k">饮食</div><h6>约会前 3 天少盐</h6><p>脸部浮肿会明显减轻，上镜更精神。</p></div>
+            <div class="mini"><div class="k">联动</div><h6>运动打卡成为话题</h6><p>林夏也在练普拉提，可以作为下次聊天的切入点。</p></div>
+          </div>
+        </div>
+
+        <div class="tabpane" data-p="talk">
+          <div class="coach-say"><img src="logo.png" alt=""/><p>我分析了你 <b>3,186 条真实聊天</b>和上次约会的录音。你很会接话，但<b>提问太少、陈述太多</b>，对方说出情绪时你习惯直接给建议。</p></div>
+          <div class="grid2">
+            <div class="mini">
+              <div class="k">表达指标 · 当前 vs 建议值</div>
+              <div class="legend"><span><i style="background:var(--me)"></i>当前</span><span><i style="background:var(--ink);width:2px;height:12px"></i>建议值</span></div>
+              <div class="bars" id="talkBars"></div>
+            </div>
+            <div class="mini">
+              <div class="k">来自你的真实对话 · 改写示范</div>
+              <div class="quote">她：今天加班到九点，好累啊<br/><s>你：早点睡吧，多喝热水</s><br/><ins>建议：九点才下班也太辛苦了，今天是遇到什么难搞的事了吗？</ins></div>
+              <div class="quote">她：周末想去看展<br/><s>你：哦哦，好啊</s><br/><ins>建议：哪个展？我最近也想找个地方放空一下，要不要一起？</ins></div>
+              <p style="margin-top:8px">每周 3 个微练习，教练会在真实聊天里检验你的进步。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabpane" data-p="show">
+          <div class="coach-say"><img src="logo.png" alt=""/><p>别人对你的第一印象，常常来自<b>头像、朋友圈和签名</b>。现在你的朋友圈 80% 是转发文章，看不出<b>生活感和你这个人</b>。</p></div>
+          <div class="grid3">
+            <div class="mini"><div class="k">头像</div><h6>换成自然光半身照</h6><p>微笑、看镜头、背景干净。我从你的相册里挑了 2 张候选。</p></div>
+            <div class="mini"><div class="k">朋友圈</div><h6>每周 2 条「生活切片」</h6><p>运动打卡、做饭、看展，配一句自己的感受，不必刻意营造人设。</p></div>
+            <div class="mini"><div class="k">自我介绍</div><h6>30 秒版本</h6><p>「做产品的，最近在学做咖啡，周末喜欢逛小众展。」具体，有画面，也方便对方接话。</p></div>
+          </div>
+        </div>
+
+        <div class="progress30">
+          <div style="font-weight:900;font-size:18px;margin-bottom:12px">30 天魅力成长计划</div>
+          <div class="p30">
+            <div class="mini" data-w="W1"><div class="k">第 1 周</div><h6>形象打底</h6><p>理发、补一件开衫、换头像，开始体态训练。</p></div>
+            <div class="mini" data-w="W2"><div class="k">第 2 周</div><h6>表达练习</h6><p>每天在真实聊天里多问一个开放式问题。</p></div>
+            <div class="mini" data-w="W3"><div class="k">第 3 周</div><h6>生活展示</h6><p>发 4 条生活切片，加入一个线下兴趣社群。</p></div>
+            <div class="mini" data-w="W4"><div class="k">第 4 周</div><h6>复评</h6><p>重新拍照，结合聊天数据和约会复盘，生成新的雷达图。</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LOOP -->
+<section id="loop">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>完整闭环：从了解自己，到经营关系</h2>
+      <p>已上线的线上能力是底座。线下语音和个人魅力系统接进来以后，小鹈鹕就能陪你走完一段关系的全过程。</p>
+    </div>
+    <div class="loop reveal">
+      <div class="st-demo"><div class="ic">🪞</div><b>认识自己</b><span>魅力评估与形象提升</span><br/><span class="pill demo" style="margin-top:10px">Demo</span></div>
+      <div><div class="ic">🧠</div><b>看懂对方</b><span>自动画像与话题总结</span><br/><span class="pill live" style="margin-top:10px">已上线</span></div>
+      <div><div class="ic">💬</div><b>线上沟通</b><span>今日行动与回复建议</span><br/><span class="pill live" style="margin-top:10px">已上线</span></div>
+      <div class="st-demo"><div class="ic">🎙</div><b>线下见面</b><span>全双工实时策略</span><br/><span class="pill demo" style="margin-top:10px">Demo</span></div>
+      <div class="st-demo"><div class="ic">🔁</div><b>复盘成长</b><span>线上线下统一复盘</span><br/><span class="pill demo" style="margin-top:10px">Demo</span></div>
+    </div>
+
+    <div class="roadmap reveal">
+      <div class="mini"><span class="pill live">现在</span><h6>线上关系副驾驶</h6><p>剪贴板导入、关系画像、今日行动、AI 情感大师、日程提醒、回复建议悬浮窗。</p></div>
+      <div class="mini"><span class="pill demo">下一阶段</span><h6>思必驰语音硬件联合方案</h6><p>全双工约会助手、本地说话人分离、耳语提示，线上线下数据统一复盘。</p></div>
+      <div class="mini"><span class="pill demo">下一阶段</span><h6>个人魅力系统</h6><p>六维魅力评估，穿搭、健身、谈吐和自我展示的个性化方案，30 天成长追踪。</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><b style="color:var(--ink)">小鹈鹕 情感大师</b> · 把感受说清楚，把关系照顾好</div>
+    <div style="max-width:620px">「已上线」部分截图来自真实运行中的产品（核心 v0.4.0），为保护隐私，联系人姓名和部分细节已化名处理。「Demo」部分为路演概念演示，数据为模拟，功能尚未上线。</div>
+  </div>
+</footer>
+
+<div class="lb" id="lb"><img alt="" /></div>
+
+<script>
+// nav border + reveal
+const nav = document.getElementById('nav');
+addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 10), { passive: true });
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+document.querySelectorAll('.reveal').forEach(n => io.observe(n));
+
+// lightbox
+const lb = document.getElementById('lb');
+document.querySelectorAll('[data-zoom]').forEach(img => img.addEventListener('click', () => { lb.querySelector('img').src = img.src; lb.classList.add('on'); }));
+lb.addEventListener('click', () => lb.classList.remove('on'));
+addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
+
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+
+/* ---------- DEMO 1: live date ---------- */
+const script = [
+  { t: 2,  who: 'her', text: '这家店居然有手冲，我还以为只是吃饭的地方。' },
+  { t: 5,  who: 'me',  text: '我上次路过看到吧台就记住了，你平时喝咖啡吗？', ratio: 45, mood: 58 },
+  { t: 9,  who: 'her', text: '喝！最近在上陶艺课，老师每次都给我们做一杯，课上完就特别想喝。', tag: '新信息：陶艺课', mood: 66 },
+  { t: 11, tip: { kind: 'whisper', title: '🎧 耳语提示', text: '她主动分享了「陶艺课」，这是她在意的事。追问一个具体细节：做了什么作品？' } },
+  { t: 14, who: 'me',  text: '陶艺！那你现在做出第一个作品了吗？', ratio: 42, mood: 72 },
+  { t: 18, who: 'her', text: '做了一个歪掉的杯子哈哈，我拍给你看……你看，像不像我家猫的脸。', tag: '新信息：养猫', mood: 80 },
+  { t: 21, tip: { kind: 'strategy', title: '📌 已写入画像', text: '兴趣：陶艺（初学）· 宠物：一只猫。这两个话题都可以留作下次聊天的线索。' } },
+  { t: 24, who: 'me',  text: '哈哈真的像！它叫什么名字？我其实一直想养猫，但是怕自己照顾不好，工作又忙，每天回家都挺晚的，而且租的房子也不太允许……', ratio: 58, mood: 70 },
+  { t: 28, tip: { kind: 'whisper', title: '🎧 耳语提示', text: '你刚才连续说了 25 秒，节奏放慢一点，把话题还给她。' } },
+  { t: 31, who: 'me',  text: '……说远了，它叫什么呀？', ratio: 55, mood: 74 },
+  { t: 34, who: 'her', text: '叫「年糕」！它特别黏人。其实我一直想带着它搬去大理住一段时间。', tag: '新信息：向往大理', mood: 86 },
+  { t: 38, tip: { kind: 'strategy', title: '🧭 推进时机', text: '她的投入度在上升（86），聊到生活向往是好信号。可以自然地提一次具体的下次见面，比如她之前提过的看展。' } },
+  { t: 42, who: 'me',  text: '大理很适合年糕。对了，你上次说周末想看展，下周六那个陶瓷展要不要一起去？', ratio: 50, mood: 88 },
+  { t: 46, who: 'her', text: '好呀！陶瓷展我正好想去，那周六下午？', mood: 92 },
+  { t: 49, tip: { kind: 'strategy', title: '✅ 已生成日程', text: '11/29 周六下午 · 和林夏看陶瓷展。已同步到日历与日程，前一天提醒你。' } },
+];
+const DUR = 54;
+const tlist = document.getElementById('tlist'), tips = document.getElementById('tips');
+const clock = document.getElementById('clock'), playBtn = document.getElementById('playBtn');
+const stage = document.getElementById('stage');
+const wave = document.getElementById('wave');
+for (let i = 0; i < 48; i++) wave.appendChild(document.createElement('i'));
+const bars = [...wave.children];
+const moodSvg = document.getElementById('moodMini');
+let t = 0, idx = 0, playing = false, started = false, timer = null, moodPts = [], speaking = null;
+
+function fmt(s) { const m = Math.floor(s * 2.2 / 60), ss = Math.floor(s * 2.2 % 60); return '00:' + String(m).padStart(2, '0') + ':' + String(ss).padStart(2, '0'); }
+function setRatio(me) {
+  document.getElementById('barMe').style.width = me + '%';
+  document.getElementById('barHer').style.width = (100 - me) + '%';
+  document.getElementById('rMe').textContent = me + '%';
+  document.getElementById('rHer').textContent = (100 - me) + '%';
+}
+function drawMood() {
+  moodSvg.innerHTML = '';
+  if (moodPts.length < 1) return;
+  const x = tt => tt / DUR * 300, y = v => 44 - (v - 40) / 60 * 42;
+  const d = moodPts.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.v).toFixed(1)).join(' ');
+  svgEl('path', { d: d + ` L${x(moodPts.at(-1).t)} 46 L${x(moodPts[0].t)} 46 Z`, fill: 'rgba(201,93,79,.18)' }, moodSvg);
+  svgEl('path', { d, fill: 'none', stroke: '#ee9d92', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }, moodSvg);
+  document.getElementById('moodVal').textContent = moodPts.at(-1).v;
+}
+function addMsg(e) {
+  const m = document.createElement('div'); m.className = 'msg ' + e.who;
+  m.innerHTML = `<div class="who">${e.who === 'me' ? '我' : '她'}</div><div><div class="meta">${e.who === 'me' ? '我' : '林夏'} · ${fmt(e.t)}${e.tag ? `<span class="tag">${e.tag}</span>` : ''}</div><div class="body"></div></div>`;
+  tlist.appendChild(m);
+  const body = m.querySelector('.body'); let i = 0;
+  speaking = e.who;
+  const typer = setInterval(() => { body.textContent = e.text.slice(0, ++i); tlist.scrollTop = tlist.scrollHeight; if (i >= e.text.length) { clearInterval(typer); speaking = null; } }, 38);
+  if (e.ratio) setRatio(e.ratio);
+  if (e.mood) { moodPts.push({ t: e.t, v: e.mood }); drawMood(); }
+}
+function addTip(e) {
+  const d = document.createElement('div'); d.className = 'tip ' + (e.tip.kind === 'whisper' ? 'whisper' : '');
+  d.innerHTML = `<div class="tl"><span>${e.tip.title}</span><span>${fmt(e.t)}</span></div><p>${e.tip.text}</p>`;
+  tips.prepend(d);
+  while (tips.children.length > 4) tips.lastChild.remove();
+}
+function tick() {
+  t += .25;
+  while (idx < script.length && script[idx].t <= t) { const e = script[idx++]; e.tip ? addTip(e) : addMsg(e); }
+  clock.textContent = fmt(t).slice(3);
+  bars.forEach((b, i) => { const amp = speaking ? (speaking === 'me' ? .75 : .95) : .12; b.style.height = (12 + Math.abs(Math.sin(i * .7 + t * 3)) * 80 * amp * Math.random()) + '%'; });
+  if (t >= DUR) { pause(); playBtn.textContent = '播放'; }
+}
+function play() { if (t >= DUR) reset(); playing = true; stage.classList.remove('paused'); playBtn.textContent = '暂停'; timer = setInterval(tick, 250); }
+function pause() { playing = false; stage.classList.add('paused'); playBtn.textContent = '播放'; clearInterval(timer); }
+function reset() { pause(); t = 0; idx = 0; moodPts = []; tlist.innerHTML = ''; tips.innerHTML = ''; setRatio(50); drawMood(); document.getElementById('moodVal').textContent = '—'; }
+playBtn.onclick = () => playing ? pause() : play();
+document.getElementById('replayBtn').onclick = () => { reset(); play(); };
+stage.classList.add('paused');
+new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting && !started) { started = true; play(); }
+  else if (!e.isIntersecting && playing) pause();
+}), { threshold: .35 }).observe(stage);
+
+/* ---------- review chart: engagement curve over the date ---------- */
+(function () {
+  const svg = document.getElementById('reviewSvg'), tip = document.getElementById('reviewTip'), box = document.getElementById('reviewChart');
+  const W = 560, H = 210, L = 34, R = 12, T = 14, B = 30;
+  const data = [[0,52],[8,55],[15,61],[22,72],[30,78],[38,70],[45,64],[52,69],[60,76],[68,84],[75,88],[82,80],[90,83],[98,90],[105,93],[112,91]];
+  const moments = { 22: '聊到陶艺课，她开始主动分享', 45: '你连续讲工作 4 分钟，投入度下降', 75: '聊到猫「年糕」和大理', 105: '约定下周六一起看陶瓷展' };
+  const x = m => L + m / 112 * (W - L - R), y = v => T + (1 - (v - 40) / 60) * (H - T - B);
+  [40, 60, 80, 100].forEach(v => { svgEl('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#f0e2dd', 'stroke-width': 1 }, svg); svgEl('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#a08a85' }, svg).textContent = v; });
+  [0, 30, 60, 90, 112].forEach(m => svgEl('text', { x: x(m), y: H - 8, 'text-anchor': 'middle', 'font-size': 11, fill: '#a08a85' }, svg).textContent = m === 112 ? '1:52' : (m === 0 ? '0 分钟' : m + ' 分'));
+  const d = data.map((p, i) => (i ? 'L' : 'M') + x(p[0]) + ' ' + y(p[1])).join(' ');
+  const grad = svgEl('linearGradient', { id: 'rg', x1: 0, x2: 0, y1: 0, y2: 1 }, svgEl('defs', {}, svg));
+  svgEl('stop', { offset: 0, 'stop-color': '#c95d4f', 'stop-opacity': .22 }, grad); svgEl('stop', { offset: 1, 'stop-color': '#c95d4f', 'stop-opacity': 0 }, grad);
+  svgEl('path', { d: d + ` L${x(112)} ${y(40)} L${x(0)} ${y(40)} Z`, fill: 'url(#rg)' }, svg);
+  svgEl('path', { d, fill: 'none', stroke: '#c95d4f', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+  for (const m in moments) {
+    const p = data.find(q => q[0] == m);
+    svgEl('circle', { cx: x(p[0]), cy: y(p[1]), r: 5, fill: '#c95d4f', stroke: '#fff', 'stroke-width': 2 }, svg);
+  }
+  const p105 = data.find(q => q[0] === 105);
+  svgEl('text', { x: x(105) - 8, y: y(p105[1]) - 12, 'text-anchor': 'end', 'font-size': 11.5, 'font-weight': 700, fill: '#3a2724' }, svg).textContent = '约定看展';
+  const p45 = data.find(q => q[0] === 45);
+  svgEl('text', { x: x(45), y: y(p45[1]) + 22, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: '#3a2724' }, svg).textContent = '讲工作太久';
+  const cross = svgEl('line', { y1: T, y2: H - B, stroke: '#3a2724', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0 }, svg);
+  const dot = svgEl('circle', { r: 5, fill: '#fff', stroke: '#c95d4f', 'stroke-width': 2.5, opacity: 0 }, svg);
+  const hit = svgEl('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' }, svg);
+  hit.addEventListener('mousemove', ev => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) / r.width * W;
+    const p = data.reduce((a, b) => Math.abs(x(b[0]) - mx) < Math.abs(x(a[0]) - mx) ? b : a);
+    cross.setAttribute('x1', x(p[0])); cross.setAttribute('x2', x(p[0])); cross.setAttribute('opacity', .4);
+    dot.setAttribute('cx', x(p[0])); dot.setAttribute('cy', y(p[1])); dot.setAttribute('opacity', 1);
+    tip.innerHTML = `<b>第 ${p[0]} 分钟 · 投入度 ${p[1]}</b>${moments[p[0]] ? '<br/>' + moments[p[0]] : ''}`;
+    const br = box.getBoundingClientRect();
+    tip.style.left = (r.left - br.left + x(p[0]) / W * r.width) + 'px'; tip.style.top = (r.top - br.top + y(p[1]) / H * r.height) + 'px';
+    tip.classList.add('show');
+  });
+  hit.addEventListener('mouseleave', () => { tip.classList.remove('show'); cross.setAttribute('opacity', 0); dot.setAttribute('opacity', 0); });
+})();
+
+/* ---------- radar ---------- */
+(function () {
+  const dims = [
+    { k: '外在形象', now: 62, goal: 78, note: '发型与面部状态' },
+    { k: '穿搭风格', now: 55, goal: 80, note: '色彩与版型匹配度' },
+    { k: '体态健康', now: 58, goal: 74, note: '步数、体态、作息' },
+    { k: '谈吐表达', now: 74, goal: 86, note: '提问率、共情回应' },
+    { k: '情绪价值', now: 81, goal: 88, note: '幽默、接话、稳定' },
+    { k: '社交主动', now: 78, goal: 85, note: '主动邀约与推进' },
+  ];
+  const svg = document.getElementById('radar'), tip = document.getElementById('radarTip'), box = svg.parentElement;
+  const cx = 200, cy = 180, R = 125, n = dims.length;
+  const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * R * v / 100, cy + Math.sin(a) * R * v / 100]; };
+  [25, 50, 75, 100].forEach(v => svgEl('polygon', { points: dims.map((_, i) => pt(i, v).join(',')).join(' '), fill: 'none', stroke: '#f0e2dd', 'stroke-width': 1 }, svg));
+  dims.forEach((d, i) => {
+    const [x2, y2] = pt(i, 100); svgEl('line', { x1: cx, y1: cy, x2, y2, stroke: '#f0e2dd' }, svg);
+    const [lx, ly] = pt(i, 122);
+    const t = svgEl('text', { x: lx, y: ly + 4, 'text-anchor': Math.abs(lx - cx) < 5 ? 'middle' : (lx > cx ? 'start' : 'end'), 'font-size': 13, 'font-weight': 700, fill: '#3a2724' }, svg); t.textContent = d.k;
+  });
+  const poly = (key, color, dash) => {
+    const g = svgEl('g', {}, svg);
+    svgEl('polygon', { points: dims.map((d, i) => pt(i, 0).join(',')).join(' '), fill: color, 'fill-opacity': .14, stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-dasharray': dash || '' , class: 'rp', 'data-key': key }, g);
+    dims.forEach((d, i) => { const [x, y] = pt(i, d[key]); const c = svgEl('circle', { cx: x, cy: y, r: 5, fill: color, stroke: '#fff', 'stroke-width': 2, opacity: 0, class: 'rd' }, g);
+      const h = svgEl('circle', { cx: x, cy: y, r: 13, fill: 'transparent', style: 'cursor:pointer' }, g);
+      h.addEventListener('mouseenter', () => { const r = svg.getBoundingClientRect(), br = box.getBoundingClientRect(); tip.innerHTML = `<b>${d.k}</b> · ${key === 'now' ? '当前' : '30 天目标'} ${d[key]}<br/>${d.note}`; tip.style.left = (r.left - br.left + x / 400 * r.width) + 'px'; tip.style.top = (r.top - br.top + y / 360 * r.height) + 'px'; tip.classList.add('show'); });
+      h.addEventListener('mouseleave', () => tip.classList.remove('show'));
+    });
+    return g;
+  };
+  const gGoal = poly('goal', '#c95d4f', '5 4'), gNow = poly('now', '#3b6fd1');
+  const animate = () => {
+    const start = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - start) / 1100), e = 1 - Math.pow(1 - k, 3);
+      for (const [g, key] of [[gNow, 'now'], [gGoal, 'goal']]) g.querySelector('.rp').setAttribute('points', dims.map((d, i) => pt(i, d[key] * e).join(',')).join(' '));
+      if (k < 1) requestAnimationFrame(step); else svg.querySelectorAll('.rd').forEach(c => c.setAttribute('opacity', 1));
+    };
+    requestAnimationFrame(step);
+  };
+  new IntersectionObserver((es, o) => es.forEach(e => { if (e.isIntersecting) { animate(); o.disconnect(); } }), { threshold: .4 }).observe(svg);
+  document.querySelector('#radarTable tbody').innerHTML = dims.map(d => `<tr><td>${d.k}</td><td>${d.now}</td><td>${d.goal}</td></tr>`).join('');
+})();
+
+/* ---------- talk bars ---------- */
+(function () {
+  const rows = [
+    { k: '提问占比', v: 18, goal: 35, max: 50, u: '%' },
+    { k: '共情回应率', v: 32, goal: 60, max: 100, u: '%' },
+    { k: '平均回复字数', v: 41, goal: 25, max: 60, u: '字' },
+    { k: '接住话题率', v: 76, goal: 80, max: 100, u: '%' },
+  ];
+  document.getElementById('talkBars').innerHTML = rows.map(r => `<div class="bar-row"><span>${r.k}</span><div class="bar-track"><div class="bar-fill" style="width:${r.v / r.max * 100}%"></div><div class="bar-target" style="left:${r.goal / r.max * 100}%" title="建议值 ${r.goal}${r.u}"></div></div><b>${r.v}${r.u}</b></div>`).join('');
+})();
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.dataset.p === b.dataset.t));
+});
+</script>
+</body>
+</html>

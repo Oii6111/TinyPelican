@@ -271,4 +271,10 @@ test('desktop distribution includes the canonical product prompt and skills', ()
   // 技能目录也得进安装包：它不在 DSH 的任何默认技能根里，靠 preset 的绝对路径指过来
   assert.ok(resources.some(resource =>
     resource.from === '../agent/skills' && resource.to === 'content/agent/skills'));
+  const romanceSkill = path.join(SKILLS_PATH, 'goutoujunshi', 'SKILL.md');
+  assert.ok(fs.existsSync(romanceSkill), '恋爱教练技能入口应随产品源码存在');
+  const skillText = fs.readFileSync(romanceSkill, 'utf8');
+  assert.match(skillText, /^name:\s*goutoujunshi/m);
+  assert.match(skillText, /contact-context\.json/);
+  assert.match(skillText, /不使用本仓库原本依赖的 ChatLab、`memory_store\.py`/);
 });

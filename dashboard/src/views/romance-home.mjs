@@ -1,6 +1,9 @@
 import { api } from '../api.mjs';
 import { el } from '../ui.mjs';
 import { renderDashboard } from './romance-home-dashboard.mjs';
+import { captureEntry, parseSelfNicknames } from '../components/capture-entry.mjs';
+import { mountDailyActions } from '../components/daily-actions.mjs';
+import { aiworksImport } from '../components/aiworks-import.mjs';
 
 export function mount(container, ctx) {
   let data;
@@ -17,20 +20,48 @@ export function mount(container, ctx) {
   let pollTimer = null;
   let selected = '';
   let importing = false;
+  let recordingPanel;
+  let currentSettings = {};
+  let dailyActions;
   container.classList.add('romance-view', 'romance-onboarding');
 
+  function settingsSaved(patch) {
+    currentSettings = { ...currentSettings, ...patch, capture: { ...currentSettings.capture, ...patch.capture, replySuggestions: { ...currentSettings.capture?.replySuggestions, ...patch.capture?.replySuggestions } } };
+    savedNicknames = currentSettings.selfNicknames || [];
+    selfNickname = savedNicknames.join('，');
+    waiting = currentSettings.capture?.enabled !== false && savedNicknames.length > 0;
+  }
+
+  function openRecordingImport() {
+    if (ctx.openChatImport) return ctx.openChatImport({ source: 'aiworks' });
+    clearTimeout(pollTimer);
+    recordingPanel = aiworksImport({
+      onImported: contactName => ctx.navigate('romance-relationships', { contactName, tab: 'history' }),
+      onBack: () => { recordingPanel = null; render(); schedulePoll(); }
+    });
+    render();
+  }
+
   function render() {
+    if (recordingPanel) {
+      dailyActions?.hide();
+      container.replaceChildren(recordingPanel);
+      return;
+    }
     const primary = data?.primary;
     if (primary && !importing) {
+      dailyActions ||= mountDailyActions(ctx);
       container.replaceChildren(renderDashboard(data, ctx, () => {
         importing = true;
         imported = [];
         notice = '';
         render();
         schedulePoll();
-      }));
+      }, currentSettings, settingsSaved, dailyActions.element, openRecordingImport));
+      dailyActions.show();
       return;
     }
+    dailyActions?.hide();
     const needsRelationship = imported.length > 0;
     const start = !primary || importing;
     const title = needsRelationship ? '这段聊天，属于谁？' : start ? '从你们的微信聊天开始' : `继续了解你和${primary.label || primary.contactName}的关系`;
@@ -71,8 +102,9 @@ export function mount(container, ctx) {
     container.replaceChildren(
       el('header', { class: 'romance-start-heading' }, el('span', { class: 'romance-kicker', text: '小鹈鹕 · 关系陪伴' }), el('h1', { text: title }), el('p', { text: subtitle })),
       el('ol', { class: 'romance-start-steps', 'aria-label': '使用步骤' }, ...['导入微信聊天', '确认对象，创建关系', '获取回复指导与复盘'].map((label, index) => el('li', { class: index + 1 === step ? 'current' : '', 'aria-current': index + 1 === step ? 'step' : null }, el('span', { text: String(index + 1) }), el('strong', { text: label })))),
-      panel,
+      captureEntry(currentSettings, settingsSaved), panel,
       el('div', { class: 'romance-start-footer' },
+        el('button', { class: 'btn', text: '思必驰录音导入', disabled: busy, onclick: openRecordingImport }),
         primary ? el('button', { class: 'btn btn-ghost', disabled: busy, text: importing ? '返回当前关系' : '导入另一段聊天', onclick: () => { importing = !importing; imported = []; notice = ''; render(); schedulePoll(); } }) : null,
         el('button', { class: 'btn btn-ghost', disabled: busy, text: '已有联系人？查看我的关系', onclick: () => ctx.navigate('romance-relationships') }))
     );
@@ -98,7 +130,7 @@ export function mount(container, ctx) {
 
   function schedulePoll() {
     clearTimeout(pollTimer);
-    if (visible && mode === 'clipboard' && !imported.length && (!data?.primary || importing)) pollTimer = setTimeout(checkCapture, 1800);
+    if (visible && !recordingPanel && mode === 'clipboard' && !imported.length && (!data?.primary || importing)) pollTimer = setTimeout(checkCapture, 1800);
   }
 
   function useContacts(contacts) {
@@ -113,12 +145,25 @@ export function mount(container, ctx) {
 
   async function checkCapture() {
     try {
-      const contacts = await api.contacts.list();
-      if (!visible || busy || mode !== 'clipboard' || imported.length) return;
+      const [contacts, home] = await Promise.all([api.contacts.list(), api.romance.home()]);
+      if (!visible || recordingPanel || busy || mode !== 'clipboard' || imported.length) return;
+      if (home.primary && !importing) {
+        data = home;
+        notice = '';
+        render();
+        return;
+      }
+      if (importing && home.relationships?.some(item => !(data?.relationships || []).some(previous => previous.id === item.id))) {
+        data = home;
+        importing = false;
+        notice = '';
+        render();
+        return;
+      }
       if (useContacts(contacts)) render();
       else if (notice.startsWith('暂时无法读取')) { notice = ''; render(); }
     } catch {
-      if (visible && !busy) {
+      if (visible && !recordingPanel && !busy) {
         notice = '暂时无法读取联系人聊天记录，正在重试。若持续失败，请检查核心服务是否正常启动。';
         render();
       }
@@ -127,19 +172,20 @@ export function mount(container, ctx) {
   }
 
   async function enableCapture() {
-    const nickname = selfNickname.trim();
-    if (!nickname) { notice = '请先填写自己的微信昵称。'; render(); return; }
+    const nicknames = parseSelfNicknames(selfNickname);
+    if (!nicknames.length) { notice = '请先填写自己的微信昵称。'; render(); return; }
     busy = true;
     notice = '';
     render();
     try {
       const contacts = await api.contacts.list();
       const settings = await api.settings.get();
-      const names = [...new Set([...(settings.selfNicknames || []), nickname])];
-      if (!settings.capture?.enabled || !settings.selfNicknames?.includes(nickname)) {
+      const names = [...new Set([...(settings.selfNicknames || []), ...nicknames])];
+      if (!settings.capture?.enabled || nicknames.some(name => !settings.selfNicknames?.includes(name))) {
         await api.settings.save({ selfNicknames: names, capture: { enabled: true } });
       }
       savedNicknames = names;
+      settingsSaved({ selfNicknames: names, capture: { enabled: true } });
       captureConfigured = true;
       waiting = true;
       notice = '昵称已保存。请在微信中批量复制消息，入库后会在这里显示聊天对象。';
@@ -170,9 +216,10 @@ export function mount(container, ctx) {
     try {
       const [home, settings, contacts] = await Promise.all([api.romance.home(), api.settings.get(), api.contacts.list()]);
       data = home;
+      currentSettings = settings;
       if (!captureConfigured) {
         savedNicknames = settings.selfNicknames || [];
-        if (!selfNickname) selfNickname = savedNicknames[0] || '';
+        if (!selfNickname) selfNickname = savedNicknames.join('，');
         waiting = settings.capture?.enabled === true && savedNicknames.length > 0;
         captureConfigured = true;
       }
@@ -184,5 +231,5 @@ export function mount(container, ctx) {
       if (visible) container.replaceChildren(el('div', { class: 'romance-start-panel' }, el('p', { role: 'alert', text: `首页加载失败：${error.message}` }), el('button', { class: 'btn', text: '重试', onclick: load })));
     }
   }
-  return { show() { visible = true; if (!busy) load(); else render(); }, hide() { visible = false; clearTimeout(pollTimer); } };
+  return { show() { visible = true; if (!busy) load(); else render(); }, hide() { visible = false; recordingPanel = null; clearTimeout(pollTimer); dailyActions?.hide(); } };
 }

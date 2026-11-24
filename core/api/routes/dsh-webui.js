@@ -13,7 +13,7 @@ module.exports = (router, ctx) => {
     res.setHeader('Cache-Control', 'no-store');
     if (req.headers['sec-fetch-site'] === 'cross-site'
         || (req.headers.origin && req.headers.origin !== new URL('http://' + req.headers.host).origin)) {
-      return ctx.json(res, 403, { error: '请从 AI 教练页面选择联系人。' });
+      return ctx.json(res, 403, { error: '请从 AI 情感大师页面选择联系人。' });
     }
     let body;
     try { body = JSON.parse(await ctx.readBody(req)); }

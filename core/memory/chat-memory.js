@@ -10,6 +10,8 @@ const { computeRelationshipMetrics } = require('./relationship-metrics');
 const { buildChatSummaryPrompt } = require('../engine/prompts/chat-summary');
 const { buildContactProfilePrompt, isProfileConclusion } = require('../engine/prompts/contact-profile');
 const { db } = chatDb;
+const { speakerLabel } = require('../lib/speaker');
+const archive = require('./archive');
 let initialized = false;
 let working = false;
 
@@ -57,7 +59,7 @@ function requestJob(name, kind = 'summary') {
 function scheduleProfiles(config, at = Date.now()) {
   const settings = config.profileAutoUpdate || {};
   const enabled = settings.enabled === true;
-  const days = settings.days === 30 ? 30 : 7;
+  const days = 7;
   for (const job of db.prepare("SELECT job.*,member.important FROM memory_job job JOIN member ON member.id=job.member_id WHERE kind='profile' AND manual=0 AND status IN ('pending','running')").all()) {
     if (!enabled || (settings.scope !== 'all' && !job.important)) {
       transaction(() => {
@@ -68,7 +70,14 @@ function scheduleProfiles(config, at = Date.now()) {
   }
   if (!enabled) return;
   const due = db.prepare(`SELECT member.id FROM member JOIN memory_state state ON member.id=state.member_id
-    WHERE state.revision>state.profile_revision AND (?=1 OR member.important=1) AND state.last_profile_at<=?`).all(settings.scope === 'all' ? 1 : 0, new Date(at - days * 86400000).toISOString());
+    WHERE state.revision>state.profile_revision
+      AND (?=1 OR member.important=1)
+      AND ((state.profile_revision<=0 AND state.last_profile_at<=?)
+        OR (state.profile_revision>0 AND state.last_profile_at<=?))`).all(
+    settings.scope === 'all' ? 1 : 0,
+    new Date(at - 60 * 60 * 1000).toISOString(),
+    new Date(at - days * 86400000).toISOString()
+  );
   for (const member of due) {
     db.prepare(`INSERT INTO memory_job(id,member_id,kind,seed,updated_at) VALUES(?,?,'profile',1,?)
       ON CONFLICT(member_id,kind) DO UPDATE SET status='pending',seed=1,generation=generation+1,payload_json='{}',manual=0,
@@ -93,7 +102,7 @@ function seed(job, member) {
 }
 
 function chunk(job, cutoff) {
-  const rows = db.prepare('SELECT * FROM memory_queue WHERE member_id=? AND kind=? AND seq<=? ORDER BY seq LIMIT 300').all(job.member_id, job.kind, cutoff);
+  const rows = db.prepare('SELECT q.*, m.id AS live_id, m.is_owner FROM memory_queue q LEFT JOIN message m ON m.content_hash=q.hash WHERE q.member_id=? AND q.kind=? AND q.seq<=? ORDER BY q.seq LIMIT 300').all(job.member_id, job.kind, cutoff);
   const chosen = [];
   let length = 0;
   for (const row of rows) {
@@ -111,18 +120,10 @@ function parseResponse(text) {
   return parsed;
 }
 
-function normalizeSender(sender) {
-  return String(sender || '').normalize('NFKC').trim();
-}
-
-function contactMessages(rows, member, config) {
-  const history = db.prepare('SELECT name FROM member_name_history WHERE member_id=?').all(member.id);
-  const names = new Set([member.name, member.remark, member.platformId, ...history.map((entry) => entry.name)].map(normalizeSender).filter(Boolean));
-  const owners = new Set([...(config.selfNicknames || []), '我'].map(normalizeSender));
-  return rows.filter((row) => {
-    const sender = normalizeSender(row.sender);
-    return names.has(sender) && !owners.has(sender) && row.content.trim();
-  });
+function identifyChunk(rows, member, config) {
+  const resolve = chatDb.resolveMemberSpeaker(member, config);
+  const archived = archive.senderFlags(member.name, rows.filter(row => row.live_id == null).map(row => row.hash));
+  return rows.map(row => ({ ...row, isOwner: resolve({ sender: row.sender, is_owner: row.is_owner ?? archived.get(row.hash) }) }));
 }
 
 function validCandidates(candidates, rows) {
@@ -143,6 +144,8 @@ function validCandidates(candidates, rows) {
 function normalizeAssessment(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const result = {};
+  if (['破冰期', '舒适期', '暧昧期', '友谊期', '关系定义期', '样本不足'].includes(value.relationshipStage)) result.relationshipStage = value.relationshipStage;
+  if (typeof value.relationshipStatus === 'string' && value.relationshipStatus.trim()) result.relationshipStatus = value.relationshipStatus.trim().slice(0, 120);
   for (const key of ['diagnosis', 'uncertainty', 'roadmap']) {
     if (typeof value[key] === 'string' && value[key].trim()) result[key] = value[key].trim().slice(0, 600);
   }
@@ -208,15 +211,15 @@ async function processOnce({ config = loadConfig(), complete = chatCompletion, j
     if (!claimed.changes) return false;
     const payload = JSON.parse(job.payload_json || '{}');
     const cutoff = payload.cutoff ?? db.prepare('SELECT COALESCE(MAX(seq),0) AS maximum FROM memory_queue WHERE member_id=? AND kind=?').get(member.id, job.kind).maximum;
-    const rows = chunk(job, cutoff);
-    const inputRows = job.kind === 'profile' ? contactMessages(rows, member, config) : rows;
+    const rows = identifyChunk(chunk(job, cutoff), member, config);
+    const inputRows = job.kind === 'profile' ? rows.filter(row => row.isOwner === false && row.content.trim()) : rows;
     const contactNames = [member.name, member.remark, member.platformId].filter(Boolean);
-    const metrics = job.kind === 'profile' ? computeRelationshipMetrics(rows, { ownerNames: config.selfNicknames || [], contactNames }) : {};
+    const metrics = job.kind === 'profile' ? computeRelationshipMetrics(rows, { ownerNames: [...(config.selfNicknames || []), '我'], contactNames }) : {};
     const analysisRows = inputRows;
     let summary = payload.summary || member.chatSummary || {};
     let candidates = payload.candidates || [];
     if (analysisRows.length && (job.kind !== 'profile' || inputRows.length)) {
-      const transcript = analysisRows.map((row) => `[${row.seq}] ${row.ts} ${row.sender}: ${row.content}`).join('\n');
+      const transcript = analysisRows.map((row) => `[${row.seq}] ${row.ts} ${speakerLabel(row.isOwner)} ${row.sender}: ${JSON.stringify(row.content)}`).join('\n');
       const instruction = job.kind === 'summary'
         ? buildChatSummaryPrompt(summary)
         : buildContactProfilePrompt(member, metrics);

@@ -1,9 +1,7 @@
 {
-  "selfNicknames": [
-    "你的微信昵称"
-  ],
+  "selfNicknames": [],
   "userPersona": "",
-  "profileAutoUpdate": { "enabled": false, "days": 7, "scope": "important" },
+  "profileAutoUpdate": { "enabled": true, "days": 7, "scope": "all" },
   "webSearch": {
     "enabled": false,
     "provider": "searxng",
@@ -99,7 +97,7 @@
     "dsh": { "webToken": "" }
   },
   "capture": {
-    "enabled": false,
+    "enabled": true,
     "replySuggestions": {
       "enabled": true,
       "optionCount": 3,

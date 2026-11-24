@@ -140,11 +140,21 @@ class ClipboardWatcher {
     } catch (error) {
       log('warn', 'capture', '无法创建剪贴板组件临时目录：' + error.message);
     }
-    this.child = spawn('powershell.exe', [
-      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', sensor, '-PollMs', String(this.pollMs)
-    ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env: sensorEnv });
-    this.child.stdout.setEncoding('utf8');
-    const child = this.child;
+    let child;
+    try {
+      child = spawn('powershell.exe', [
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', sensor, '-PollMs', String(this.pollMs)
+      ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, env: sensorEnv });
+    } catch (error) {
+      // 同步 spawn 失败（常见：安全软件 / 组策略拦了 powershell.exe）不能把核心整个带崩：
+      // 剪贴板只是「录聊天」这一条链路，核心退出会让用户连设置页都进不去。
+      this.running = false;
+      log('error', 'capture', '剪贴板传感器启动失败：' + ((error && error.message) || error) + '，15 秒后重试');
+      this._scheduleRestart(15000);
+      return;
+    }
+    this.child = child;
+    child.stdout.setEncoding('utf8');
     let lastActivity = Date.now();
     let connected = false;
     child.stdout.on('data', (chunk) => {
@@ -162,25 +172,39 @@ class ClipboardWatcher {
       }
     }, 3000);
     this._healthTimer.unref();
-    this.child.on('exit', () => {
+    child.on('exit', () => {
       if (this.child !== child) return;
       clearInterval(this._healthTimer);
       this._healthTimer = null;
       this.child = null;
       if (this.running) {
         log('warn', 'capture', '剪贴板传感器退出，5 秒后重启');
-        this._restartTimer = setTimeout(() => {
-          this.running = false;
-          this.start();
-        }, 5000);
+        this.running = false;
+        this._scheduleRestart(5000);
       }
     });
-    this.child.on('error', (e) => {
+    child.on('error', (e) => {
       clearInterval(this._healthTimer);
+      this._healthTimer = null;
       log('error', 'capture', '剪贴板传感器启动失败：' + (e && e.message ? e.message : e));
-      this.running = false;
+      if (this.child === child) this.child = null;
+      if (this.running) {
+        this.running = false;
+        this._scheduleRestart(15000);
+      }
     });
     log('info', 'capture', '剪贴板监听已启动');
+  }
+
+  // 传感器起不来时按固定间隔重试；安全软件首次拦截往往只拦第一次，
+  // 重试能让它在用户放行后自动恢复，而不是整个进程就没了。
+  _scheduleRestart(delayMs) {
+    if (this._restartTimer) return;
+    this._restartTimer = setTimeout(() => {
+      this._restartTimer = null;
+      if (this.running) return;
+      this.start();
+    }, delayMs);
   }
 
   _onSensorData(chunk) {

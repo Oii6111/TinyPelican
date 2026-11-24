@@ -23,7 +23,12 @@
 - 它往「添加插件」箭头菜单（宿主的 `plugins.add.actions` 公开 slot）末尾加一项**从插件市场安装**，排在「安装第三方插件」「让 Agent 创建插件」之后；点开是一个大弹窗，里面就是插件市场本体的页面——市场（npm 包 `dshmarket`）通过 `ctx.provide('market')` 把面板交出来，弹窗只负责装下它。市场没在跑时弹窗给出说明，而不是让菜单项消失。
 - 弹窗不带自己的安装逻辑：安装、更新、卸载、重启提示全部走市场原本的界面和它自己的服务端路由，行为与设置里的「插件市场」一致。
 
-「随包」不是把插件塞进 DSH 自己的 `node_modules`（那归上游所有、升级会被覆盖），而是跟着产品分发、注册进用户 profile：插件源码随安装包进入 `resources/content/agent/dsh-plugins/`，`core/agent/dsh-bundled-plugins.js` 在每次拉起 DSH 之前把它同步到 `$DSH_HOME/profiles/web/plugins/`，在 profile 的 `package.json` 里补上 `file:` 依赖与 bundle，再用 `dsh plugin install` 让 pnpm 建好链接。只在内容或登记有变化时才跑安装；任何失败只写日志，不挡 DSH 启动，最多少一个入口。这台机器上的插件市场本身（`dshmarket`）仍是普通 profile 依赖，用户可以在插件页里照常升级、停用或换源。
+「随包」不是把插件塞进 DSH 自己的 `node_modules`（那归上游所有、升级会被覆盖），而是跟着产品分发、注册进用户 profile：
+
+- 入口插件 `tinypelican-dsh-market` 的源码随安装包进入 `resources/content/agent/dsh-plugins/`，`core/agent/dsh-bundled-plugins.js` 在每次拉起 DSH 之前把它同步到 `$DSH_HOME/profiles/web/plugins/`，在 profile 的 `package.json` 里补上 `file:` 依赖与 bundle，再用 `dsh plugin install` 让 pnpm 建好链接；
+- 市场本体 `dshmarket` 不再随包带离线副本，首次启动由 DSH 自己的插件安装从 npm 拉取（`dsh plugin --profile web add dshmarket@^1.84.1`）：`dsh plugin` 会初始化 profile、调用随包内置的 pnpm、做 DSH 兼容性检查并自动登记 bundle。之后用户可以在「插件」页里照常升级、停用或换源，小鹈鹕只在 profile 里解析不到时才介入。
+
+只在内容或登记有变化时才跑安装；任何失败只写日志，不挡 DSH 启动，最多少一个入口（离线首启时市场入口暂缺，联网后下次启动补上）。
 
 ## 升级验证
 

@@ -79,9 +79,11 @@ export function mount(container, ctx, options = {}) {
       const day = messageDate(message);
       const sameDay = previous && day === messageDate(previous);
       const outgoing = isOutgoing(message);
+      const offline = message.source === 'aiworks';
+      const sameSource = previous && offline === (previous.source === 'aiworks');
       const sameSender = previous && outgoing === isOutgoing(previous) && (message.name || message.sender) === (previous.name || previous.sender);
       if (day && !sameDay) chatLog.append(el('div', { class: 'contact-date-divider' }, el('time', { datetime: day, text: new Date(message.ts).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }) })));
-      const showTime = !sameDay || !sameSender || Math.abs(new Date(message.ts) - new Date(previous.ts)) >= 300000;
+      const showTime = !sameDay || !sameSender || !sameSource || Math.abs(new Date(message.ts) - new Date(previous.ts)) >= 300000;
       const bubble = el('div', { class: 'wechat-bubble' });
       if (Array.isArray(message.attachments) && message.attachments.length) {
         if (message.content) bubble.append(el('div', { text: message.content }));
@@ -93,9 +95,10 @@ export function mount(container, ctx, options = {}) {
       const timestamp = new Date(message.ts);
       const body = el('div', { class: 'wechat-msg-body' },
         showTime && message.ts ? el('time', { datetime: message.ts, title: fmtTime(message.ts), text: Number.isNaN(timestamp.getTime()) ? String(message.ts) : timestamp.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) }) : null,
+        offline && showTime ? el('small', { class: 'chat-source', text: '线下录音转写' }) : null,
         bubble
       );
-      chatLog.append(el('div', { class: `wechat-msg-row ${outgoing ? 'outgoing' : 'incoming'}${sameDay && sameSender && !showTime ? ' continued' : ''}` }, body));
+      chatLog.append(el('div', { class: `wechat-msg-row ${outgoing ? 'outgoing' : 'incoming'}${offline ? ' offline' : ''}${showTime ? '' : ' continued'}` }, body));
       previous = message;
     }
   }
@@ -178,7 +181,7 @@ export function mount(container, ctx, options = {}) {
     const q = search.value.trim();
     chatHead.replaceChildren();
     chatHead.append(el('div', { class: 'contact-chat-identity' }, el('div', { class: 'wechat-chat-title' },
-      el('strong', { text: contact.remark || contact.name, title: contact.name }), el('small', { text: `${contact.messages || 0} 条消息 · 微信聊天记录` })
+      el('strong', { text: contact.remark || contact.name, title: contact.name }), el('small', { text: `${contact.messages || 0} 条消息` })
     )));
     const profileBtn = el('button', { class: 'wechat-head-btn', title: '查看联系人画像', 'aria-label': '联系人画像', 'aria-expanded': String(profileOpen) }, contactIcon('profile'), el('span', { text: '画像' }));
     syncProfileToggle = () => { profileBtn.classList.toggle('on', profileOpen); profileBtn.setAttribute('aria-expanded', String(profileOpen)); };
@@ -216,8 +219,9 @@ export function mount(container, ctx, options = {}) {
           more.disabled = true;
           more.textContent = '加载中…';
           try {
+            const loadingArchive = !hasMoreHot;
             let older;
-            if (hasMoreHot) {
+            if (!loadingArchive) {
               older = await api.contacts.messages(contact.name, q, 100, oldestHot.ts, oldestHot.id);
               hasMoreHot = !!older.hasMore;
               if (older.messages?.length) oldestHot = older.messages[0];
@@ -230,6 +234,9 @@ export function mount(container, ctx, options = {}) {
             const oldHeight = chatLog.scrollHeight;
             const oldTop = chatLog.scrollTop;
             loadedMessages = [...(older.messages || []), ...loadedMessages];
+            if (loadingArchive) {
+              loadedMessages.sort((left, right) => (Date.parse(left.ts) || 0) - (Date.parse(right.ts) || 0) || left.id - right.id);
+            }
             if (!hasMoreHot && !hasMoreArchive) moreButton = null;
             renderMessages();
             chatLog.scrollTop = oldTop + chatLog.scrollHeight - oldHeight;

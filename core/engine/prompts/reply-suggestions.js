@@ -6,6 +6,8 @@
 // 旧数据/搜索结果里是 name，这里统一用 speakerOf() 解析。
 'use strict';
 
+const { speakerResolver } = require('../../lib/speaker');
+
 // 发件人昵称：database 行用 sender，legacy/搜索结果用 name
 function speakerOf(m) {
   if (!m) return '';
@@ -21,15 +23,15 @@ function messageText(m) {
 }
 
 // max = 保留最近多少条；selfNames = 用户自己的昵称（含 selfNicknames）
-function formatHistory(messages, { max = 24, selfNames = [] } = {}) {
-  const selfSet = new Set((Array.isArray(selfNames) ? selfNames : [selfNames]).map((n) => String(n || '').trim()).filter(Boolean));
+function formatHistory(messages, { max = 24, selfNames = [], contactNames = [] } = {}) {
+  const resolve = speakerResolver(selfNames, contactNames);
   const rows = [];
   for (const m of (messages || []).slice(-max)) {
     const text = messageText(m);
     if (!text) continue;
     const name = speakerOf(m);
-    // 知道自己的昵称时用稳定的角色标注；不知道就保留昵称原文。
-    const who = selfSet.size ? (selfSet.has(name) ? '你' : '对方') : (name || '?');
+    const owner = resolve(m);
+    const who = owner === true ? '你' : owner === false ? '对方' : '身份未确认 ' + name;
     rows.push(`${who}：${text}`);
   }
   return rows.join('\n');
@@ -54,14 +56,14 @@ function formatUserPersona(userPersona, maxChars = 2000) {
 }
 
 function normalizeLatest(latestMessage) {
-  if (!latestMessage) return { text: '', speaker: '', isSelf: false };
+  if (!latestMessage) return { text: '', speaker: '', isSelf: null };
   if (typeof latestMessage === 'string') {
-    return { text: String(latestMessage || '').trim(), speaker: '', isSelf: false };
+    return { text: String(latestMessage || '').trim(), speaker: '', isSelf: null };
   }
   return {
     text: String(latestMessage.text || '').trim(),
     speaker: String(latestMessage.speaker || '').trim(),
-    isSelf: !!latestMessage.isSelf
+    isSelf: latestMessage.isSelf ?? null
   };
 }
 
@@ -88,14 +90,14 @@ function buildContextLines({
     .filter(Boolean);
   const knownViewpoint = selfNames.length > 0;
 
-  const historyText = formatHistory(history, { max: 24, selfNames });
-  const olderText = formatHistory(olderConversationContext, { max: 8, selfNames });
+  const historyText = formatHistory(history, { max: 24, selfNames, contactNames: [contact, remark] });
+  const olderText = formatHistory(olderConversationContext, { max: 8, selfNames, contactNames: [contact, remark] });
   const profileText = filterProfile(profile);
   const personaText = deep ? formatUserPersona(userPersona, 12000) : '';
 
   const latest = normalizeLatest(latestMessage);
   const latestText = latest.text || '（无）';
-  const latestRole = latest.isSelf ? '你（用户）' : '对方（联系人）';
+  const latestRole = latest.isSelf === true ? '你（用户）' : latest.isSelf === false ? '对方（联系人）' : '身份未确认的发送者';
 
   const newTopic = mode === 'new_topic';
   const lines = [
@@ -106,7 +108,7 @@ function buildContextLines({
     '【视角】模型身份是“回复助手”；建议发送者是“用户本人”：',
     knownViewpoint
       ? `- 聊天记录里的「你」= 用户自己的昵称（${selfNames.join('、')}），「对方」= 联系人；`
-      : '- 聊天记录里发件人是「我」或用户自己的昵称的一方是用户本人；',
+      : '- 聊天记录里的「你」指用户本人，「对方」指联系人。「身份未确认」的原话不能归给任一方。',
     knownViewpoint
       ? '- 历史记录里的「你」已经说过的话不要重复；建议要从「你」的角度接着往下说。'
       : '- 建议只写用户作为回复方该说的话，绝不要替对方发言。',
@@ -127,7 +129,7 @@ function buildContextLines({
     '联系人画像：',
     profileText || '（无）',
     '',
-    '最近聊天（按时间正序；“你”和“对方”是消息发送者角色）：',
+    '最近聊天（按时间正序；以逐条发送者角色为准，身份未确认的发言仅作上下文）：',
     historyText || '（无）'
   );
   if (olderText) {

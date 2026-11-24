@@ -78,7 +78,7 @@ test('关闭主窗口进入托盘，恢复窗口后通过托盘停止核心且�
   await ready();
   assert.equal(windows.length, 2);
   assert.equal(windows[0].options.titleBarStyle, 'hidden');
-  assert.equal(windows[0].options.titleBarOverlay.color, '#ffffff');
+  assert.equal(windows[0].options.titleBarOverlay.color, '#fffaf8');
   assert.equal(windows[0].options.titleBarOverlay.height, 32);
   assert.equal(windows[0].options.webPreferences.contextIsolation, true);
   assert.equal(windows[0].options.webPreferences.nodeIntegration, false);

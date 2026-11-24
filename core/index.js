@@ -250,7 +250,13 @@ async function main() {
         log('error', 'agent', '通道消息处理异常：' + ((e && e.message) || e)));
     }
   });
-  await wechat.connect();
+  // 微信通道连不上（没登录、网络不通、iLink 服务端拒绝）只影响收发微信消息，
+  // 不该把整个核心带崩 —— 核心一退，用户连设置页都进不去，也无法扫码重新登录。
+  try {
+    await wechat.connect();
+  } catch (error) {
+    log('warn', 'weixin', '微信通道连接失败：' + String((error && error.message) || error) + '（不影响其他功能，可在设置页重新登录）');
+  }
 
   const watcher = new ClipboardWatcher({
     config: cfg,

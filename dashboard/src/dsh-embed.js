@@ -34,12 +34,16 @@
   let settingsMount = null;
   let settingsOverlay = null;
   let settingsShadow = null;
+  let pluginsHost = null;
+  let pluginsShadow = null;
+  let pluginsMount = null;
   let overlayHost = null;
   let activeOverlay = null;
   let coachInput = null;
   const disposers = [];
   let coachNavigation;
   let coachWorkspaces;
+  let coachSessions;
   let coachRevision = 0;
   let coachState = { contacts: [], contactName: '', workspaceId: '', busy: false, loading: true, error: '' };
   const coachListeners = new Set();
@@ -62,44 +66,69 @@
       updateCoach({ contacts: result.contacts, loading: false });
     } catch (error) { updateCoach({ loading: false, error: error.message }); }
   }
-  async function selectCoachContact(contactName) {
+  async function ensureContactWorkspace(contactName) {
+    const name = String(contactName || '').trim();
+    if (!name || !coachWorkspaces) return null;
+    const prepared = await coachRequest('/api/agent/coach/contact', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contactName: name })
+    });
+    const workspace = await coachWorkspaces.create({ path: prepared.path });
+    if (workspace.title !== prepared.title) await coachWorkspaces.rename(workspace.workspaceId, prepared.title);
+    return workspace;
+  }
+  async function selectCoachContact(contactName, sessionId = '', workspaceId = '') {
     if (!coachNavigation || !contactName) return false;
     const revision = ++coachRevision;
     updateCoach({ busy: true, error: '' });
     try {
-      const prepared = await coachRequest('/api/agent/coach/contact', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contactName })
-      });
+      const workspace = sessionId && workspaceId ? { workspaceId } : await ensureContactWorkspace(contactName);
       if (revision !== coachRevision) return false;
-      const workspace = await coachWorkspaces.create({ path: prepared.path });
-      if (revision !== coachRevision) return false;
-      if (workspace.title !== prepared.title) await coachWorkspaces.rename(workspace.workspaceId, prepared.title);
-      if (revision !== coachRevision) return false;
-      await coachNavigation.openWorkspace(workspace.workspaceId);
+      if (sessionId) {
+        await Promise.all([
+          coachSessions.refresh(),
+          typeof coachWorkspaces.refresh === 'function' ? coachWorkspaces.refresh() : Promise.resolve()
+        ]);
+        if (revision !== coachRevision) return false;
+        const session = coachSessions.list.getSnapshot().byId[sessionId];
+        if (!session) throw new Error('计划会话尚未同步，请重试打开详细计划。');
+        const sessionWorkspaceId = session.workspaceId || session.workspace?.workspaceId || '';
+        const listedWorkspace = coachWorkspaces.list?.getSnapshot?.().items?.find(item => item.workspaceId === workspace.workspaceId);
+        const belongsToWorkspace = listedWorkspace?.sessionIds?.includes(sessionId);
+        if (sessionWorkspaceId && sessionWorkspaceId !== workspace.workspaceId && !belongsToWorkspace) {
+          throw new Error('计划会话与联系人工作区不匹配。');
+        }
+        await coachNavigation.openSession(sessionId);
+      } else await coachNavigation.openWorkspace(workspace.workspaceId);
       if (revision !== coachRevision) return false;
       updateCoach({ contactName, workspaceId: workspace.workspaceId, busy: false });
       host?.dispatchEvent(new window.parent.CustomEvent('dsh-coach-contact-ready', { detail: contactName }));
       return true;
     } catch (error) {
-      if (revision === coachRevision) updateCoach({ busy: false, error: error.message || '切换失败，请重试。' });
+      if (revision === coachRevision) {
+        updateCoach({ busy: false, error: error.message || '切换失败，请重试。' });
+        host?.dispatchEvent(new window.parent.CustomEvent('dsh-coach-contact-error', { detail: coachState.error }));
+      }
       return false;
     }
   }
   function contactControl(React, state, onSelected) {
     return React.createElement('div', { className: 'tp-coach-contact' },
-      React.createElement('label', null, '咨询对象',
-        React.createElement('select', {
-          'aria-label': '选择联系人', value: state.contactName, disabled: state.busy || state.loading,
-          onChange: async event => { if (await selectCoachContact(event.target.value)) onSelected?.(); }
-        }, React.createElement('option', { value: '', disabled: true }, state.loading ? '正在加载联系人…' : '选择一位联系人'),
-        ...state.contacts.map(contact => React.createElement('option', { key: contact.name, value: contact.name },
-          contact.label === contact.name ? contact.name : `${contact.label}（${contact.name}）`)))),
+      React.createElement('div', { className: 'tp-coach-contact-heading' },
+        React.createElement('strong', null, '联系人'),
+        React.createElement('button', { type: 'button', className: 'tp-coach-refresh', disabled: state.busy, onClick: loadCoachContacts, 'aria-label': '刷新联系人' }, '刷新')),
+      React.createElement('div', { className: 'tp-coach-contact-list', role: 'listbox', 'aria-label': '联系人' },
+        state.loading
+          ? React.createElement('p', { className: 'tp-coach-contact-placeholder' }, '正在加载联系人…')
+          : state.contacts.map(contact => React.createElement('button', {
+            key: contact.name, type: 'button', role: 'option',
+            'aria-selected': state.contactName === contact.name,
+            className: `tp-coach-contact-item${state.contactName === contact.name ? ' is-active' : ''}`,
+            disabled: state.busy,
+            onClick: async () => { if (await selectCoachContact(contact.name)) onSelected?.(); }
+          }, React.createElement('span', { className: 'tp-coach-contact-name' }, contact.label === contact.name ? contact.name : contact.label),
+          contact.label !== contact.name && React.createElement('small', null, contact.name)))),
       React.createElement('div', { className: 'tp-coach-contact-actions' },
-        React.createElement('span', { role: 'status' }, state.busy ? '正在准备资料…' : state.contactName ? '按联系人保存咨询记录' : '先选择联系人，再开始咨询'),
-        React.createElement('button', { type: 'button', disabled: state.busy, onClick: () => {
-          loadCoachContacts();
-          if (state.contactName) selectCoachContact(state.contactName);
-        } }, '刷新')),
+        React.createElement('span', { role: 'status' }, state.busy ? '正在切换联系人…' : state.contactName ? '咨询记录按联系人保存' : '请选择联系人开始咨询')),
       !state.loading && !state.contacts.length && React.createElement('p', null, '暂无联系人，请先在「我的关系」添加或导入。'),
       state.error && React.createElement('p', { role: 'alert' }, state.error));
   }
@@ -139,8 +168,16 @@
       settingsShadow.append(settingsMount);
     }
 
+    pluginsHost = window.parent.document.getElementById('dsh-plugins-host');
+    if (pluginsHost) {
+      pluginsShadow = pluginsHost.shadowRoot || pluginsHost.attachShadow({ mode: 'open' });
+      pluginsMount = document.createElement('div');
+      pluginsMount.className = 'tp-dsh-plugins';
+      pluginsShadow.replaceChildren(pluginsMount);
+    }
     const surfaces = [{ root: shadow, element: host, content: mount, overlay, copies: new Map() }];
     if (settingsShadow) surfaces.push({ root: settingsShadow, element: settingsHost, content: settingsMount, overlay: settingsOverlay, copies: new Map() });
+    if (pluginsShadow) surfaces.push({ root: pluginsShadow, element: pluginsHost, content: pluginsMount, overlay, copies: new Map() });
     surfaces.push({ root: overlayShadow, element: overlayHost, content: overlay, overlay, copies: new Map() });
     function syncStyles() {
       const originals = document.head.querySelectorAll('style, link[rel="stylesheet"]');
@@ -220,7 +257,12 @@
   window.__TP_EMBED__ = {
     hasSidebar: () => Boolean(mount),
     selectCoachContact,
-    bindCoachWorkspace(navigation, workspaces) {
+    openCoachSession(contactName, sessionId, workspaceId) {
+      if (!sessionId) return Promise.resolve(false);
+      return selectCoachContact(contactName, sessionId, workspaceId);
+    },
+    bindCoachWorkspace(navigation, workspaces, sessions) {
+      coachSessions = sessions;
       coachNavigation = navigation;
       coachWorkspaces = workspaces;
       const startSession = navigation.startSession.bind(navigation);
@@ -262,6 +304,7 @@
         }, [props.searchSessions, allowed]);
         return React.createElement('div', { className: 'tp-coach-browser' }, contactControl(React, state),
           state.workspaceId && React.createElement(Browser, { ...props, useWorkspaces, useSessions, searchSessions,
+            t: (key, ...args) => key === 'section.workspaces' ? '咨询记录' : props.t(key, ...args),
             useDirectoryFlow: selector => selector(false), requestAddWorkspace: () => {},
             startSession: () => coachNavigation.startSession(),
             open: id => { if (allowed.has(id) && !coachState.busy) props.open(id); }
@@ -333,6 +376,32 @@
               : props.renderSlot('settings.section', { close }, { only: id }))), settingsMount));
       };
     },
+    pluginOverlay() {
+      return pluginsHost?.closest('[data-view]')?.style.display === '' ? overlay : null;
+    },
+    bindPluginPanel(layout) {
+      if (!pluginsHost) return () => {};
+      const select = () => {
+        if (!layout.hasMainPanel('plugins')) return;
+        if (layout.panelInfo.getSnapshot().activePanelId !== 'plugins') layout.selectPanel('plugins');
+        pluginsHost.dispatchEvent(new window.parent.Event('dsh-plugins-opened'));
+      };
+      const deselect = () => {
+        document.dispatchEvent(new Event('dsh-plugins-deselect'));
+        if (layout.panelInfo.getSnapshot().activePanelId === 'plugins') layout.selectPanel(null);
+      };
+      pluginsHost.addEventListener('dsh-plugins-select', select);
+      pluginsHost.addEventListener('dsh-plugins-deselect', deselect);
+      // Let the native slot registration finish before selecting it.
+      const ready = setTimeout(() => pluginsHost.dispatchEvent(new window.parent.Event('dsh-plugins-ready')), 0);
+      const dispose = () => {
+        clearTimeout(ready);
+        pluginsHost.removeEventListener('dsh-plugins-select', select);
+        pluginsHost.removeEventListener('dsh-plugins-deselect', deselect);
+      };
+      disposers.push(dispose);
+      return dispose;
+    },
     wrapLayout(AppFrame, React, ReactDOM) {
       return function EmbeddedLayout(props) {
         const [sidebarWidth, setSidebarWidth] = React.useState(() => host?.getBoundingClientRect().width || 280);
@@ -346,6 +415,9 @@
           return () => observer.disconnect();
         }, []);
         const renderSlot = React.useCallback((name, owner, options) => {
+          if (name === 'main' && options?.entryKey === 'plugins' && pluginsMount) {
+            return ReactDOM.createPortal(props.renderSlot(name, owner, options), pluginsMount);
+          }
           if (name !== 'sidebar' || !mount) return props.renderSlot(name, owner, options);
           return ReactDOM.createPortal(props.renderSlot(name, { ...owner, collapsed: false, width: sidebarWidth }, options), mount);
         }, [props.renderSlot, sidebarWidth]);
@@ -364,6 +436,10 @@
   window.addEventListener('pagehide', () => {
     for (const dispose of disposers) dispose();
     overlayHost?.remove();
+    if (pluginsShadow) {
+      pluginsShadow.replaceChildren();
+      pluginsHost.dispatchEvent(new window.parent.Event('dsh-plugins-disconnected'));
+    }
     if (host) {
       host.dispatchEvent(new window.parent.CustomEvent('dsh-sidebar-disconnected', { bubbles: true }));
       shadow.replaceChildren();

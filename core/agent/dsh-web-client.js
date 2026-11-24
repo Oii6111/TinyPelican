@@ -107,6 +107,7 @@ async function readEnvelope(res) {
     : {
       ok: false,
       status: res.status,
+      code: data.result?.error?.code || '',
       error: (data.result && data.result.error && (data.result.error.message || JSON.stringify(data.result.error))) || 'DSH Web API 业务失败'
     };
 }
@@ -226,6 +227,32 @@ async function ensureSession({ sessionId, cwd = PROJECT_ROOT, base = DEFAULT_BAS
   return fallback;
 }
 
+async function sessionExists({ sessionId, base = DEFAULT_BASE } = {}) {
+  const result = await rpcV2('session', 'page', {
+    address: { kind: 'session', sessionId }, throughSeq: Number.MAX_SAFE_INTEGER, maxMessages: 1
+  }, base);
+  if (result.ok || /past cursor -?\d+/.test(result.error || '')) return { ok: true, value: { exists: true } };
+  if (result.code === 'session/not-found' || /no such session|unknown session|session[^\n]*not.?found/i.test(result.error || '')) {
+    return { ok: true, value: { exists: false } };
+  }
+  return result;
+}
+
+async function createWorkspaceSession({ sessionId, cwd, title = '', base = DEFAULT_BASE } = {}) {
+  const workspace = await rpcV2('workspace', 'create', { path: cwd }, base);
+  if (!workspace.ok) return workspace;
+  const workspaceId = workspace.value?.workspace?.workspaceId;
+  if (!workspaceId) return { ok: false, error: 'DSH 未返回联系人工作区。' };
+  if (title && workspace.value.workspace.title !== title) {
+    const renamed = await rpcV2('workspace', 'rename', { workspaceId, title }, base);
+    if (!renamed.ok) return renamed;
+  }
+  const created = await rpcV2('session', 'create', { sessionId, workspaceId }, base);
+  if (!created.ok) return created;
+  if (!created.value?.sessionId) return { ok: false, error: 'DSH 未返回计划会话。' };
+  return { ...created, value: { ...created.value, workspaceId } };
+}
+
 // 读会话历史：session/page 需要先要一个游标（取事件的当前序号）
 // 注意 maxMessages 要小：page 是「从末尾往回数 N 条消息」，N 大一次能拉回上兆字节
 // （一个会话里 request/context、assistant/message 这类事件都很胖），轮询时会把 DSH 拖慢。
@@ -285,7 +312,7 @@ async function promptContent(text, attachments = [], sessionId = '', base = DEFA
   return content;
 }
 
-async function sessionPrompt({ sessionId, text, attachments = [], mode = 'queue', base = DEFAULT_BASE, cwd = '' } = {}) {
+async function sessionPrompt({ sessionId, text, attachments = [], mode = 'queue', base = DEFAULT_BASE, cwd = '', requestId = nextRpcId(), recreateMissing = true } = {}) {
   attachments = Array.isArray(attachments) ? attachments : [];
   if (attachments.some(attachment => attachment && attachment.kind !== 'image' && attachment.status !== 'failed' && attachment.path)) {
     const ensured = await ensureSession({ sessionId, cwd: cwd || PROJECT_ROOT, base });
@@ -298,13 +325,13 @@ async function sessionPrompt({ sessionId, text, attachments = [], mode = 'queue'
     return { ok: false, error: 'DSH 附件接收失败：' + (error.message || error) };
   }
   const request = {
-    requestId: nextRpcId(),
+    requestId,
     sessionId,
     mode,
     content
   };
   const first = await rpcV2('session', 'prompt', request, base);
-  if (first.ok || !/not.?found|no such session|unknown session/i.test(first.error || '')) return first;
+  if (first.ok || !recreateMissing || !/not.?found|no such session|unknown session/i.test(first.error || '')) return first;
 
   const recreated = await rpcV2('session', 'create', cwd ? { sessionId, cwd } : { sessionId }, base);
   if (!recreated.ok) return first;
@@ -316,7 +343,7 @@ async function sessionPrompt({ sessionId, text, attachments = [], mode = 'queue'
       return { ok: false, error: 'DSH 附件接收失败：' + (error.message || error) };
     }
   }
-  return rpcV2('session', 'prompt', { ...request, content, requestId: nextRpcId() }, base);
+  return rpcV2('session', 'prompt', { ...request, content }, base);
 }
 
 function assistantText(entry) {
@@ -790,6 +817,8 @@ function stopWeb() {
 
 
 module.exports = {
+  sessionExists,
+  createWorkspaceSession,
   sessionPrompt,
   promptAndWait,
   promptStreaming,

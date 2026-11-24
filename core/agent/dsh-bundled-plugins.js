@@ -1,37 +1,39 @@
-// 小鹈鹕 — 随包内置的 DSH 插件（profile 级）
+// 小鹈鹕 — 随安装包分发的 DSH 插件
 //
-// 这里的「随包内置」不等于「塞进 DSH 自己的 node_modules」：那些目录归 DSH 安装包所有，
-// 升级会被覆盖，而且 DSH 的插件管理器只认 profile。小鹈鹕的做法是：
+// 这里有两种「随包」：
 //
-//   1. 插件源码随安装包发出去（resources/content/agent/dsh-plugins/<名称>/）；
-//   2. 首次启动把它复制进 DSH 的 web profile（$DSH_HOME/profiles/web/plugins/<名称>/）；
-//   3. 在 profile 的 package.json 里登记成 file: 依赖 + 一个 bundle，再用 dsh 自带的
-//      `dsh plugin install` 让 pnpm 建好 node_modules 链接（离线，只读本地目录）。
+//   1. 注册表插件（dshmarket）：安装包里**不再带离线副本**。首次启动时调用 DSH
+//      自己的 `dsh plugin --profile web add dshmarket@<range>`：DSH 会初始化
+//      profile、用 pnpm 从 npm 安装，并把带 dsh.bundle 的包自动登记成 profile
+//      的一层。版本选择、依赖解析、DSH 兼容性检查都交给 DSH 自己，用户也能在
+//      「插件」页里正常升级 / 停用。pnpm 随安装包内置（packaging/vendor 里的
+//      pnpm），由 core/agent/dsh-client.js 在拉起 DSH 前放进 PATH。
 //
-// 这样插件跟着产品走，用户装完就能用；同时它仍然是一个正常的 profile 插件，
-// 用户可以像别的插件一样在「插件」页里看到、停用、或跟着 DSH 升级。
+//   2. 本地插件（tinypelican-market）：源码随包发出去，复制进 profile/plugins/
+//      并以 file: 依赖登记，再用 DSH 自己的 plugin 命令跑一次 pnpm install 建链接。
 //
 // 设计约束：
-//   - 只在需要时动手（manifest 已登记且 node_modules 里能解析到就什么都不做）；
+//   - 只在需要时动手：profile 里已经能解析到就什么都不做，用户在「插件」页里
+//     升级 / 换源过的依赖保持原样；
 //   - 失败绝不影响启动：装不上就记一条日志，界面少一个入口，其它照常；
-//   - 用户在「插件」页把市场（dshmarket）自己升级/换源，本模块不碰它的依赖记录。
+//   - 不联网也能启动：只是市场入口不出现，核心与其它页面不受影响。
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const { createRequire } = require('module');
 const { spawnSync } = require('child_process');
 
-/** 随包插件清单。sourceDir 相对 content 根目录（dev 下就是仓库根）。 */
+/** 需要从 npm 安装的注册表插件。只在 profile 里解析不到时安装。 */
+const REGISTRY_PLUGINS = [
+  { name: 'dshmarket', spec: '^1.84.1', timeoutMs: 300000 }
+];
+
+/** 随包本地插件清单。sourceDir 相对 content 根目录（dev 下就是仓库根）。 */
 const BUNDLED_PROFILE_PLUGINS = [
   {
     name: 'tinypelican-dsh-market',
     sourceDir: path.join('agent', 'dsh-plugins', 'tinypelican-market')
   }
-];
-
-const REQUIRED_PROFILE_PACKAGES = [
-  { name: 'dshmarket', spec: '^1.66.47' }
 ];
 
 /** profile 里存放本地插件的目录（相对 profile 目录）。 */
@@ -40,81 +42,16 @@ const PROFILE_PLUGINS_DIR = 'plugins';
 /** 复制时跳过的开发期产物。 */
 const SKIP_COPY = new Set(['.git', 'node_modules', 'src', 'test', 'tests', '*.tsbuildinfo']);
 
-/**
- * 读取随包市场包的实际版本（vendor/node_modules/<name>），拿不到就退回清单里的 spec。
- * @param {string} dshBin dsh 入口
- * @param {{ name: string, spec: string }} pkg 包名与版本说明
- * @returns {string}
- */
-function shippedVersion(dshBin, pkg) {
-  try {
-    const vendorRoot = path.resolve(path.dirname(dshBin), '..', '..', '..');
-    const manifest = JSON.parse(fs.readFileSync(path.join(vendorRoot, pkg.name, 'package.json'), 'utf8'));
-    if (manifest && typeof manifest.version === 'string' && manifest.version) return manifest.version;
-  } catch {}
-  return String((pkg && pkg.spec) || '*');
+function profileDirFor(home, profile) {
+  return path.join(home, 'profiles', profile);
 }
 
-/**
- * 让内置 DSH「认领」随包市场包。
- *
- * DSH 给 profile 的模块解析是两段式：先在安装作用域里找，再找 profile。
- * 但安装作用域不是「安装目录里有什么」，而是顺着 @deepseek-ai/dsh 自己的
- * dependencies 走一遍依赖图（dsh-app-boot 的 collectInstallationScopePackages）。
- * dshmarket 只是被我们放在 vendor/node_modules 里当邻居，不在那张图里，
- * 于是 profile 的 bundles 一登记就解析不到，DSH 启动时报：
- *   dsh: warning: 1 entry did not activate
- *   dsh-market (dshmarket): failed to import ... Cannot find package 'dshmarket'
- *
- * 这里把随包市场包写进内置 DSH 的 dependencies（幂等），它才会被带进安装作用域。
- * 只动我们自己随包的那份 DSH，不碰用户的 profile 依赖记录。
- * @param {object} options
- * @param {string} options.dshBin dsh 入口
- * @param {Array<{ name: string, spec: string }>} [options.packages] 需要认领的包
- * @returns {{ changed: boolean, manifestPath: string, added: string[], error: string, missing: boolean }}
- */
-function ensureInstallationDependencies({ dshBin, packages = REQUIRED_PROFILE_PACKAGES } = {}) {
-  const result = { changed: false, manifestPath: '', added: [], error: '', missing: false };
-  if (!dshBin) {
-    result.error = '缺少 dsh 入口';
-    return result;
-  }
-  const manifestPath = path.resolve(path.dirname(dshBin), '..', 'package.json');
-  result.manifestPath = manifestPath;
-  // 没有内置 DSH 的清单（开发态 / 精简安装）：不是错误，只是没得改
-  if (!fs.existsSync(manifestPath)) {
-    result.missing = true;
-    return result;
-  }
-  let manifest;
+function hasProfile(profileDir) {
   try {
-    // 有些工具写出来的 package.json 带 BOM，JSON.parse 会直接报错
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
-  } catch (error) {
-    result.error = `读不到内置 DSH 的 package.json（${String((error && error.message) || error)}）`;
-    return result;
+    return fs.existsSync(path.join(profileDir, 'package.json'));
+  } catch {
+    return false;
   }
-  if (!manifest || typeof manifest !== 'object') {
-    result.error = '内置 DSH 的 package.json 不是对象';
-    return result;
-  }
-  if (!manifest.dependencies || typeof manifest.dependencies !== 'object') manifest.dependencies = {};
-
-  for (const pkg of packages) {
-    if (typeof manifest.dependencies[pkg.name] === 'string') continue;
-    manifest.dependencies[pkg.name] = shippedVersion(dshBin, pkg);
-    result.added.push(pkg.name);
-  }
-  if (!result.added.length) return result;
-
-  try {
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-    result.changed = true;
-  } catch (error) {
-    result.added = [];
-    result.error = `内置 DSH 的 package.json 不可写（${String((error && error.message) || error)}）`;
-  }
-  return result;
 }
 
 /**
@@ -212,38 +149,49 @@ function resolvable(profileDir, name) {
   }
 }
 
-function installedBundle(dshBin, name) {
-  const requireFromDsh = createRequire(path.resolve(dshBin));
-  return (requireFromDsh.resolve.paths(name) || []).some((directory) =>
-    fs.existsSync(path.join(directory, name, 'package.json')));
+function tailLines(text, count = 6) {
+  return String(text || '').split(/\r?\n/).filter(Boolean).slice(-count).join(' / ');
 }
 
 /**
- * 用 dsh 自己的插件命令在 profile 里跑一次 pnpm install。
+ * 调用 DSH 自己的插件命令（内部转发给 pnpm）。
  * @param {object} options
  * @param {string} options.dshBin dsh CLI 入口（lib/bin.js）
  * @param {string} options.profile profile 名
  * @param {string} options.home DSH_HOME
- * @param {NodeJS.ProcessEnv} options.env 子进程环境
- * @returns {{ ok: boolean, output: string }}
+ * @param {NodeJS.ProcessEnv} options.env 子进程环境（PATH 里要有 pnpm）
+ * @param {string[]} options.args 转发给 pnpm 的参数，如 ['add', 'dshmarket@^1.84.1']
+ * @param {number} [options.timeoutMs] 超时
+ * @returns {{ ok: boolean, status: number|null, output: string }}
  */
-function installProfile({ dshBin, profile, home, env }) {
-  const result = spawnSync(process.execPath, [dshBin, 'plugin', '--profile', profile, 'install'], {
+function runDshPlugin({ dshBin, profile, home, env, args, timeoutMs = 180000 }) {
+  const result = spawnSync(process.execPath, [dshBin, 'plugin', '--profile', profile, ...args], {
     cwd: path.dirname(dshBin),
     env: { ...env, DSH_HOME: home, CI: 'true' },
     encoding: 'utf8',
     windowsHide: true,
-    timeout: 180000
+    timeout: timeoutMs
   });
   const output = `${result.stdout || ''}${result.stderr || ''}`.trim();
-  return { ok: result.status === 0, output };
+  const status = typeof result.status === 'number' ? result.status : null;
+  return { ok: !result.error && status === 0, status, output };
+}
+
+/** 用 dsh 自己的 plugin add 从 npm 安装一个注册表插件（会初始化 profile 并登记 bundle）。 */
+function addRegistryPackage({ dshBin, profile, home, env, spec, timeoutMs }) {
+  return runDshPlugin({ dshBin, profile, home, env, args: ['add', spec], timeoutMs });
+}
+
+/** 用 dsh 自己的插件命令在 profile 里跑一次 pnpm install。 */
+function installProfile({ dshBin, profile, home, env }) {
+  return runDshPlugin({ dshBin, profile, home, env, args: ['install'] });
 }
 
 /**
- * 确保随包插件都在给定 profile 里。
+ * 确保随包插件在给定 profile 里就位。
  *
  * 谁调用：DSH web 拉起之前（core/agent/dsh-web-client.js 的 spawnDshWeb）。
- * 什么时候什么都不做：profile 还没生成、或已经登记且能解析。
+ * 什么时候什么都不做：插件已在 profile 里解析得到。
  * @param {object} options
  * @param {string} options.home DSH_HOME
  * @param {string} options.contentRoot content 根目录（打包版是 resources/content）
@@ -251,9 +199,20 @@ function installProfile({ dshBin, profile, home, env }) {
  * @param {string} [options.profile] profile 名，默认 web
  * @param {NodeJS.ProcessEnv} [options.env] 子进程环境
  * @param {(level: string, message: string) => void} [options.log] 日志回调
+ * @param {Function} [options.addPackage] 注入点（测试用）：从 npm 安装注册表插件
+ * @param {Function} [options.install] 注入点（测试用）：在 profile 里跑 pnpm install
  * @returns {{ ok: boolean, applied: string[], skipped: string[], errors: string[] }}
  */
-function ensureBundledPlugins({ home, contentRoot, dshBin, profile = 'web', env = process.env, log } = {}) {
+function ensureBundledPlugins({
+  home,
+  contentRoot,
+  dshBin,
+  profile = 'web',
+  env = process.env,
+  log,
+  addPackage = addRegistryPackage,
+  install = installProfile
+} = {}) {
   const say = typeof log === 'function' ? log : () => {};
   const applied = [];
   const skipped = [];
@@ -262,41 +221,42 @@ function ensureBundledPlugins({ home, contentRoot, dshBin, profile = 'web', env 
     return { ok: false, applied, skipped, errors: ['缺少 DSH_HOME / content 根目录 / dsh 入口，跳过随包插件'] };
   }
 
-  // 先修内置 DSH 的依赖声明：让随包市场包进入 DSH 的「安装作用域」。
-  // 这一步不依赖 profile 是否已经生成，所以放在最前面。
-  const installation = ensureInstallationDependencies({ dshBin });
-  if (installation.changed) {
-    applied.push(`内置 DSH 已认领 ${installation.added.join('、')}（否则 profile 登记的市场包解析不到）`);
-  }
-  if (installation.error) errors.push(`内置 DSH 依赖修补：${installation.error}`);
+  const profileDir = profileDirFor(home, profile);
 
-  const profileDir = path.join(home, 'profiles', profile);
-  if (!fs.existsSync(path.join(profileDir, 'package.json'))) {
-    // 全新安装：profile 由 DSH 自己首次启动时生成，下一次启动再登记。
-    // 但安装作用域的修补已经在上面做完了，这里也要把日志打出去，否则
-    // 「首启静默修好」在日志里看不出来，排查时会以为根本没跑。
+  // 1) 注册表插件：profile 里已经能解析到就不动（尊重用户升级 / 换源的结果）；
+  //    缺的时候交给 dsh 自己安装。dsh plugin add 会顺带初始化 profile，
+  //    所以首次启动也能直接装，不用等「DSH 先跑一次」。
+  for (const plugin of REGISTRY_PLUGINS) {
+    if (resolvable(profileDir, plugin.name)) {
+      skipped.push(`${plugin.name}: 已就绪`);
+      continue;
+    }
+    const result = addPackage({
+      dshBin,
+      profile,
+      home,
+      env,
+      spec: `${plugin.name}@${plugin.spec}`,
+      timeoutMs: plugin.timeoutMs
+    });
+    if (result.ok) {
+      applied.push(`${plugin.name}: 已通过 dsh plugin add 从 npm 安装（${plugin.spec}）`);
+    } else {
+      const detail = tailLines(result.output);
+      errors.push(`${plugin.name}: dsh plugin add 失败${result.status === 127 || /pnpm was not found/i.test(result.output) ? '（找不到 pnpm）' : ''}${detail ? `：${detail}` : ''}`);
+    }
+  }
+
+  // 2) 本地插件：需要 profile 已存在才能写。注册表安装失败时 dsh 也会先初始化
+  //    profile，所以这里通常已经有目录了；仍然没有就下次启动再来。
+  if (!hasProfile(profileDir)) {
     for (const line of applied) say('info', `随包插件：${line}`);
     for (const line of errors) say('warn', `随包插件：${line}`);
-    skipped.push('profile 尚未生成');
-    return { ok: true, applied, skipped, errors };
+    skipped.push('profile 尚未生成（DSH 首次启动时创建），下次启动再登记本地插件');
+    return { ok: errors.length === 0, applied, skipped, errors };
   }
 
   let needInstall = false;
-  for (const dependency of REQUIRED_PROFILE_PACKAGES) {
-    const registered = registerInManifest(profileDir, dependency);
-    if (registered.error) {
-      errors.push(`${dependency.name}: ${registered.error}`);
-      continue;
-    }
-    if (registered.changed) {
-      applied.push(`${dependency.name}: 已登记到 profile（${[
-        registered.addedDependency ? '依赖' : '',
-        registered.addedBundle ? 'bundle' : ''
-      ].filter(Boolean).join(' + ')}）`);
-    }
-    if (!installedBundle(dshBin, dependency.name) && !resolvable(profileDir, dependency.name)) needInstall = true;
-  }
-
   for (const plugin of BUNDLED_PROFILE_PLUGINS) {
     const source = path.join(contentRoot, plugin.sourceDir);
     if (!fs.existsSync(path.join(source, 'package.json'))) {
@@ -321,10 +281,12 @@ function ensureBundledPlugins({ home, contentRoot, dshBin, profile = 'web', env 
       errors.push(`${plugin.name}: ${registered.error}`);
       continue;
     }
-    if (registered.changed) applied.push(`${plugin.name}: 已登记进 profile（${[
-      registered.addedDependency ? '依赖' : '',
-      registered.addedBundle ? 'bundle' : ''
-    ].filter(Boolean).join(' + ')}）`);
+    if (registered.changed) {
+      applied.push(`${plugin.name}: 已登记进 profile（${[
+        registered.addedDependency ? '依赖' : '',
+        registered.addedBundle ? 'bundle' : ''
+      ].filter(Boolean).join(' + ')}）`);
+    }
     // 内容变了也要走一次 install：pnpm 的链接/记录以这次安装为准。
     const manifest = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
     if (manifest.dependencies[plugin.name] === `file:./${PROFILE_PLUGINS_DIR}/${plugin.name}`) {
@@ -338,11 +300,12 @@ function ensureBundledPlugins({ home, contentRoot, dshBin, profile = 'web', env 
   }
 
   if (needInstall) {
-    const result = installProfile({ dshBin, profile, home, env });
+    const result = install({ dshBin, profile, home, env });
     if (result.ok) {
       applied.push('pnpm install 完成');
     } else {
-      errors.push(`dsh plugin install 失败${result.output ? `：${result.output.split(/\r?\n/).slice(-6).join(' / ')}` : ''}`);
+      const detail = tailLines(result.output);
+      errors.push(`dsh plugin install 失败${detail ? `：${detail}` : ''}`);
     }
   }
 
@@ -352,10 +315,12 @@ function ensureBundledPlugins({ home, contentRoot, dshBin, profile = 'web', env 
 }
 
 module.exports = {
+  REGISTRY_PLUGINS,
   BUNDLED_PROFILE_PLUGINS,
-  REQUIRED_PROFILE_PACKAGES,
   ensureBundledPlugins,
-  ensureInstallationDependencies,
+  addRegistryPackage,
+  installProfile,
   registerInManifest,
+  resolvable,
   copyTree
 };

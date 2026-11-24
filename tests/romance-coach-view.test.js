@@ -47,9 +47,12 @@ async function fixture(context) {
   const previous = Object.fromEntries(keys.map(key => [key, global[key]]));
   const root = new Element('section');
   const requests = [];
+  const planRequests = [];
   const timers = new Map();
   let connection = { url: 'http://localhost:18791/dsh/' };
   let unavailable = false;
+  let plan = { contactName: '小雨', relationshipId: 'first', sessionId: 'action-session' };
+  let planStatus = 200;
   global.document = {
     createElement: tag => new Element(tag),
     createTextNode: text => ({ nodeType: 3, textContent: text }),
@@ -58,8 +61,12 @@ async function fixture(context) {
   global.location = { origin: 'http://localhost:18791' };
   global.setTimeout = callback => { const id = Symbol(); timers.set(id, callback); return id; };
   global.clearTimeout = id => timers.delete(id);
-  global.fetch = async url => {
+  global.fetch = async (url, options) => {
     requests.push(url);
+    if (url.startsWith('/api/romance/daily-actions/')) {
+      planRequests.push({ url, body: JSON.parse(options.body) });
+      return typeof plan === 'function' ? plan() : Response.json(plan, { status: planStatus });
+    }
     if (url === '/api/agent/webui') return Response.json(connection, { status: unavailable ? 503 : 200 });
     if (url === '/api/romance/relationships') return Response.json({ relationships: [{ id: 'first', contactName: '小雨' }] });
     if (url === '/api/unread/read') return Response.json({ ok: true });
@@ -70,9 +77,10 @@ async function fixture(context) {
   const view = mount(root);
   const find = tag => root.all().find(element => element.tag === tag);
   return {
-    root, view, find, requests, timers,
+    root, view, find, requests, timers, planRequests,
     sidebar: document.getElementById('dsh-sidebar-host'),
-    setConnection(value, failed = false) { connection = value; unavailable = failed; }
+    setConnection(value, failed = false) { connection = value; unavailable = failed; },
+    setPlan(value, status = 200) { plan = value; planStatus = status; }
   };
 }
 
@@ -124,4 +132,64 @@ test('coach shows startup failures and times out when DSH never becomes ready', 
   [...timers.values()][0]();
   assert.equal(find('iframe').hidden, true);
   assert.ok(root.all().some(element => element.textContent?.includes('加载超时')));
+});
+
+test('daily actions open their exact DSH session after readiness without replacing a draft', async context => {
+  const { view, find, sidebar, requests } = await fixture(context);
+  await view.show({ actionId: 'today-action' });
+  const opened = [];
+  const drafts = [];
+  const selected = [];
+  find('iframe').contentWindow = { __TP_EMBED__: {
+    selectCoachContact: name => { selected.push(name); return true; },
+    openCoachSession: async (name, sessionId) => { opened.push({ name, sessionId }); return true; },
+    setCoachDraft: text => { drafts.push(text); return 'applied'; }
+  } };
+  assert.equal(opened.length, 0);
+  sidebar.dispatchEvent(new Event('dsh-coach-workspace-ready'));
+  sidebar.dispatchEvent(new Event('dsh-sidebar-ready'));
+  await settle();
+  assert.deepEqual(opened, [{ name: '小雨', sessionId: 'action-session' }]);
+  assert.equal(selected.length, 0);
+  assert.equal(drafts.length, 0);
+  assert.equal(requests.includes('/api/romance/relationships'), false);
+  view.hide();
+  await view.show({ actionId: 'today-action' });
+  await settle();
+  assert.equal(opened.length, 2);
+  assert.equal(opened[1].sessionId, opened[0].sessionId);
+  assert.equal(drafts.length, 0);
+});
+
+test('missing action sessions expose explicit recreation instead of submitting automatically', async context => {
+  const state = await fixture(context);
+  state.setPlan({ code: 'plan_session_missing', error: '原计划会话已删除' }, 409);
+  await state.view.show({ actionId: 'today-action' });
+  assert.equal(state.planRequests.length, 1);
+  assert.equal(state.planRequests[0].body.recreate, false);
+  const retry = state.root.all().find(element => element.textContent === '重新创建计划');
+  assert.equal(retry.hidden, false);
+  state.setPlan({ contactName: '小雨', relationshipId: 'first', sessionId: 'replacement-session' });
+  await retry.listeners.click[0]();
+  assert.equal(state.planRequests.length, 2);
+  assert.equal(state.planRequests[1].body.recreate, true);
+});
+
+test('late action requests cannot navigate after leaving the coach', async context => {
+  const state = await fixture(context);
+  let respond;
+  state.setPlan(() => new Promise(resolve => { respond = resolve; }));
+  const showing = state.view.show({ actionId: 'today-action' });
+  await settle();
+  const opened = [];
+  state.find('iframe').contentWindow = { __TP_EMBED__: {
+    selectCoachContact: () => true,
+    openCoachSession: async (...args) => { opened.push(args); return true; }
+  } };
+  state.view.hide();
+  respond(Response.json({ contactName: '小雨', relationshipId: 'first', sessionId: 'action-session' }));
+  await showing;
+  state.sidebar.dispatchEvent(new Event('dsh-coach-workspace-ready'));
+  await settle();
+  assert.equal(opened.length, 0);
 });
