@@ -56,11 +56,22 @@ function requestJob(name, kind = 'summary') {
   return { jobId: `${kind}-${member.id}`, queued: true };
 }
 
+// 自动画像的周期取 profileAutoUpdate.days。设置页只给 7 / 30 两个选项，但这里是这个
+// 配置唯一的消费方：对任何正数都照办，手改 config.json 的成本不该被静默改成 7。
+// （旧实现直接写死 `const days = 7`，30 天选项因此从未生效过。）
+//
+// 新联系人的首次画像由 contacts 接口的 requestJob 触发；调度器只负责周期性刷新，
+// 所以这里没有「第一次隔 1 小时」的特例 —— 那会让 days=30 形同虚设：
+// 从未生成过画像的联系人会被这条分支立刻排进队列。
+function profileRefreshDays(settings = {}) {
+  const days = Number(settings.days);
+  return Number.isFinite(days) && days > 0 ? days : 7;
+}
+
 function scheduleProfiles(config, at = Date.now()) {
   const settings = config.profileAutoUpdate || {};
   const enabled = settings.enabled === true;
-  const configured = Number(settings.days);
-  const days = Number.isFinite(configured) && configured > 0 ? configured : 7;
+  const days = profileRefreshDays(settings);
   for (const job of db.prepare("SELECT job.*,member.important FROM memory_job job JOIN member ON member.id=job.member_id WHERE kind='profile' AND manual=0 AND status IN ('pending','running')").all()) {
     if (!enabled || (settings.scope !== 'all' && !job.important)) {
       transaction(() => {
@@ -70,8 +81,9 @@ function scheduleProfiles(config, at = Date.now()) {
     }
   }
   if (!enabled) return;
-  // 只按「配置天数 + 范围 + 内容有变化」决定是否生成。
-  // 从未画像过的成员 last_profile_at 为空串，比较时天然成立，所以新成员仍会立即排队。
+  // 三个条件缺一不可：内容有变化（revision>profile_revision）、范围命中、距上次画像已过配置天数。
+  // last_profile_at 由触发器在首次入库时置为「入库时刻」并只在画像成功时更新，
+  // 所以周期内不会重复画像，也不会因为「从没画过」而被无条件重排。
   const due = db.prepare(`SELECT member.id FROM member JOIN memory_state state ON member.id=state.member_id
     WHERE state.revision>state.profile_revision
       AND (?=1 OR member.important=1)
