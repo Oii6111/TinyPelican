@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { writeGeneratedDshSettings, effectiveEngineProvider, buildDshEnv } = require('../core/agent/dsh-client');
+const { dshVendorPath } = require('./dsh-vendor');
 
 test('fresh installation defaults generate image capabilities through both launchers', (context) => {
   const { DEFAULTS } = require('../core/lib/config');
@@ -166,7 +167,7 @@ test('DSH 设置：主动写上前端那份欢迎声明版本，终端用户不�
   const home = tmpHome(t);
   writeGeneratedDshSettings(home, configWithKeyOnDeepSeek());
   const text = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8');
-  const asset = path.resolve(__dirname, '../node_modules/@deepseek-ai/dsh-client-ui-settings-models/lib/client.js');
+  const asset = dshVendorPath('@deepseek-ai', 'dsh-client-ui-settings-models', 'lib', 'client.js');
   const version = /WELCOME_NOTICE_VERSION\s*=\s*"([^"]+)"/.exec(fs.readFileSync(asset, 'utf8'))[1];
   assert.ok(version.length > 0);
   assert.match(text, new RegExp(`welcomeNoticeVersion: "${version.replace(/\./g, '\\.')}"`));

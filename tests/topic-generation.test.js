@@ -24,7 +24,11 @@ test('四个方向及换一批/思考保持方向；新复制恢复普通回复�
     const body = JSON.parse(options.body);
     payloads.push(body);
     const prompt = body.messages[0].content;
-    const plans = prompt.includes('可选了解目标') ? [{ tone: '轻松', messages: ['周末喜欢出去走走还是在家休息？'], profileTargetId: 'interests:周末安排' }] : [{ tone: '自然', messages: ['最近有什么好玩的？'] }];
+    // 从提示词里回读一个真实存在的画像缺口 id：模板改版后 id 会变，写死会假性失败。
+    const gapIds = [...prompt.matchAll(/"id":"([^"]+)"/g)].map(match => match[1]);
+    const plans = prompt.includes('可选了解目标') && gapIds.length
+      ? [{ tone: '轻松', messages: ['周末喜欢出去走走还是在家休息？'], profileTargetId: gapIds[0] }]
+      : [{ tone: '自然', messages: ['最近有什么好玩的？'] }];
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(plans) } }] }), { status: 200 });
   };
   try {

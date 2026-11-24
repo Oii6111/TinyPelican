@@ -21,8 +21,10 @@ const {
 } = require('../core/agent/system-prompt');
 const { buildDshEnv } = require('../core/agent/dsh-client');
 
-const DSH_BIN = path.resolve(__dirname, '../node_modules/@deepseek-ai/dsh/lib/bin.js');
-const WEB_APP_PATCH = path.resolve(__dirname, '../node_modules/@deepseek-ai/dsh-web-app/cordis.patch.yml');
+const { dshVendorPath } = require('./dsh-vendor');
+const { pathToFileURL } = require('node:url');
+const DSH_BIN = dshVendorPath('@deepseek-ai', 'dsh', 'lib', 'bin.js');
+const WEB_APP_PATCH = dshVendorPath('@deepseek-ai', 'dsh-web-app', 'cordis.patch.yml');
 const YAML_TAGS = [{
   tag: 'tag:yaml.org,2002:js',
   resolve: expression => expression
@@ -115,7 +117,7 @@ test('persona suffix renders with the variables registered by DSH', async (conte
   const patch = ensureSystemPromptPatch({ dshHome: home, surface: 'web', defaultPreset: AGENT_PRESET_ID });
   const rows = parseYaml(fs.readFileSync(patch, 'utf8'));
   const suffix = rows.find(row => row.id === 'system-prompt').config.personaSuffix;
-  const { renderPrompt } = await import('@deepseek-ai/dsh-system-prompt');
+  const { renderPrompt } = await import(pathToFileURL(dshVendorPath('@deepseek-ai', 'dsh-system-prompt', 'lib', 'index.js')).href);
   assert.equal(renderPrompt({
     sections: [{ name: 'deployment:persona-suffix', text: suffix }],
     variables: { provider: 'test', model: 'test' }

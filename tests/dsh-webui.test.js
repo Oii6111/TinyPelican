@@ -12,10 +12,15 @@ const webAuth = require('../core/agent/dsh-web-auth');
 const register = require('../core/api/routes/dsh-webui');
 
 test('DSH 页面连接：复用服务、HttpOnly 登录交接及错误处理', async (context) => {
-  let handler;
-  register({ post(route, callback) { assert.equal(route, '/api/agent/webui'); handler = callback; } }, {
+  const routes = new Map();
+  register({
+    get(route, callback) { routes.set(`GET ${route}`, callback); },
+    post(route, callback) { routes.set(`POST ${route}`, callback); }
+  }, {
     config: {}, json(res, code, data) { res.status = code; res.data = data; }
   });
+  const handler = routes.get('POST /api/agent/webui');
+  assert.ok(handler, '应当注册 POST /api/agent/webui');
   const invoke = async (headers = {}) => {
     const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; } };
     await handler({ headers: { host: '127.0.0.1:18791', ...headers } }, response);

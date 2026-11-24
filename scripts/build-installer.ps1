@@ -1,4 +1,4 @@
-# 小鹈鹕 — 一键构建 Windows 安装包（双击安装即用的 exe）
+﻿# 小鹈鹕 — 一键构建 Windows 安装包（双击安装即用的 exe）
 #
 # 产物：app\dist\TinyPelican-Setup-<版本>.exe
 #   - 内置 Node 运行时（packaging\runtime\node.exe → resources\content\runtime\node.exe），

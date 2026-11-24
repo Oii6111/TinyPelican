@@ -91,9 +91,21 @@ function writeIfChanged(file, content) {
 function agentPresetTemplate(dshBin = '') {
   const candidates = [];
   if (dshBin) candidates.push(path.resolve(path.dirname(dshBin), '..', '..', AGENT_PRESET_TEMPLATE));
+  // 开发检出里随包依赖可能只在 packaging/vendor/node_modules（postinstall 装在那儿），
+  // 仓库根没有 node_modules/@deepseek-ai；两条都试，缺一条就会静默退到 fallback 版。
+  const resolveRoots = [
+    path.resolve(__dirname, '../../node_modules'),
+    path.resolve(__dirname, '../../packaging/vendor/node_modules')
+  ];
   try {
     candidates.push(path.join(
       path.dirname(require.resolve('@deepseek-ai/dsh-web-app/cordis.patch.yml')),
+      'presets', 'standard.patch.yml'
+    ));
+  } catch {}
+  try {
+    candidates.push(path.join(
+      path.dirname(require.resolve('@deepseek-ai/dsh-web-app/cordis.patch.yml', { paths: resolveRoots })),
       'presets', 'standard.patch.yml'
     ));
   } catch {}

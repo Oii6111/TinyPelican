@@ -59,7 +59,8 @@ function requestJob(name, kind = 'summary') {
 function scheduleProfiles(config, at = Date.now()) {
   const settings = config.profileAutoUpdate || {};
   const enabled = settings.enabled === true;
-  const days = 7;
+  const configured = Number(settings.days);
+  const days = Number.isFinite(configured) && configured > 0 ? configured : 7;
   for (const job of db.prepare("SELECT job.*,member.important FROM memory_job job JOIN member ON member.id=job.member_id WHERE kind='profile' AND manual=0 AND status IN ('pending','running')").all()) {
     if (!enabled || (settings.scope !== 'all' && !job.important)) {
       transaction(() => {
@@ -69,13 +70,13 @@ function scheduleProfiles(config, at = Date.now()) {
     }
   }
   if (!enabled) return;
+  // 只按「配置天数 + 范围 + 内容有变化」决定是否生成。
+  // 从未画像过的成员 last_profile_at 为空串，比较时天然成立，所以新成员仍会立即排队。
   const due = db.prepare(`SELECT member.id FROM member JOIN memory_state state ON member.id=state.member_id
     WHERE state.revision>state.profile_revision
       AND (?=1 OR member.important=1)
-      AND ((state.profile_revision<=0 AND state.last_profile_at<=?)
-        OR (state.profile_revision>0 AND state.last_profile_at<=?))`).all(
+      AND state.last_profile_at<=?`).all(
     settings.scope === 'all' ? 1 : 0,
-    new Date(at - 60 * 60 * 1000).toISOString(),
     new Date(at - days * 86400000).toISOString()
   );
   for (const member of due) {
