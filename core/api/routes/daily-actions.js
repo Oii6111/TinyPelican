@@ -16,11 +16,22 @@ module.exports = (router, ctx, service = require('../../romance/daily-actions'))
     let body;
     try { body = JSON.parse((await ctx.readBody(req)) || '{}'); }
     catch { return ctx.json(res, 400, { error: '请求格式无效。' }); }
-    if (!body || typeof body !== 'object' || Array.isArray(body) || (body.relationshipId !== undefined && typeof body.relationshipId !== 'string')
-      || (body.force !== undefined && typeof body.force !== 'boolean') || (body.force && !body.relationshipId)) {
-      return ctx.json(res, 400, { error: '请指定要更新的联系人。' });
+    const reshuffle = body?.reshuffle === true;
+    const avoid = body?.avoid;
+    if (!body || typeof body !== 'object' || Array.isArray(body)
+      || (body.relationshipId !== undefined && typeof body.relationshipId !== 'string')
+      || (body.force !== undefined && typeof body.force !== 'boolean')
+      || (body.reshuffle !== undefined && typeof body.reshuffle !== 'boolean')
+      || (avoid !== undefined && (!Array.isArray(avoid) || avoid.length > 4 || avoid.some(title => typeof title !== 'string')))
+      // 换一批允许不带 relationshipId（整块重来）；单点强刷仍然要求指定联系人。
+      || (body.force && !body.relationshipId && !reshuffle)) {
+      return ctx.json(res, 400, { error: '请求格式无效，请从首页重试。' });
     }
-    const result = service.generate({ relationshipId: body.relationshipId || '', force: body.force === true });
+    const result = service.generate({
+      relationshipId: body.relationshipId || '',
+      force: body.force === true || reshuffle,
+      avoid: Array.isArray(avoid) ? avoid : []
+    });
     return ctx.json(res, result.ok ? 202 : result.status || 400, result);
   });
   router.post('/api/romance/daily-actions/:id/feedback', async (req, res, context, params) => {

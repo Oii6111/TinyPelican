@@ -59,6 +59,21 @@
 .relationship-profile-only .contact-workspace > .wechat-profile-pane.open { position: static; flex: 1; width: 100%; max-width: none; border: 0; box-shadow: none; }
 .relationship-profile-only .wechat-close-btn { display: none; }
 .relationship-workspace button:focus-visible { outline: 2px solid #c36e67; outline-offset: 3px; }
+/* 联系人 / 群聊 切换：群不是人，列表和详情都分开 */
+.relationship-modes { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+.relationship-mode { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); cursor: pointer; font: inherit; font-size: 13px; }
+.relationship-mode:hover { color: var(--text); }
+.relationship-mode.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.relationship-mode small { color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* 群成员：点一下切到那个人的档案（他在群里说的话就是他的画像依据之一） */
+.relationship-members { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.relationship-member { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
+.relationship-member:hover { border-color: #d9857a; background: var(--accent-soft); }
+.relationship-member strong { font-size: 13px; font-weight: 600; }
+.relationship-member small { color: var(--text-3); font-size: 11px; }
+/* 群里出现过但还没加为联系人：虚线框，提示点一下才加 */
+.relationship-member.is-pending { border-style: dashed; background: transparent; }
+.relationship-member.is-pending strong { color: var(--text-2); font-weight: 500; }
 .relationship-editor { max-height: calc(100dvh - 40px); overflow-y: auto; }
 @media (max-width: 1000px) { .relationship-contact-detail .contact-chat-toolbar { flex-wrap: wrap; gap: 8px; padding: 8px 14px; } .relationship-contact-detail .contact-chat-toolbar > strong { display: none; } .relationship-header-actions { gap: 2px; } }
 @media (max-width: 1150px) { .relationship-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .relationship-board-grid { grid-template-columns: minmax(0, 1fr); } .relationship-sidebar { width: 220px; flex-basis: 220px; } }

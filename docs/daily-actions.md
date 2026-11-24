@@ -68,10 +68,21 @@
 
 每条推荐关联一个独立的原生 DSH 会话。再次点击打开原计划，可以继续追问；其他会话的未发送草稿不被覆盖。会话实际 ID、首轮请求内容和固定请求 ID 被保存，用于去重和恢复。手动删除过计划会话时，需点击重新创建才能生成新计划。
 
+## 换一批
+
+两个入口，都是重新生成一版建议，区别只在范围：
+
+- **区块标题旁的「换一批」**：重新生成今天的全部建议，避开当前正在显示的那些标题。
+- **每条建议右侧的 ↻ 图标**：只换掉这一条，其余尽量保持——服务端把这条的标题作为 `avoid` 传下去。
+
+模型经常把同一句话原样再给一遍，所以 `avoid` 会真的参与过滤。如果一条新的都没换出来，**保留原来那批**并在标题下提示「这次没换出新的建议」，不会把用户正在看的建议清空。标题里的空格和大小写不影响比对。
+
+换一批同样遵守「没有社交目的不生成」：这类联系人点换一批不会调用模型，只显示未填目的的提示。手动强刷也不会。
+
 ## 接口
 
-- `GET /api/romance/daily-actions`：读取当日推荐和处理状态，不调用模型。返回含 `cadencePresets`（可选节奏档位）、每位联系人的 `cadence` 与 `gap`（距上次对话天数）。
-- `POST /api/romance/daily-actions/generate`：异步补齐当日推荐；指定 `relationshipId` 和 `force: true` 更新一位联系人的推荐。
+- `GET /api/romance/daily-actions`：读取当日推荐和处理状态，不调用模型。返回含 `intervalPresets`（可选间隔基准）、每位联系人的 `interval` / `intervalDays`（实际间隔，已含客观信号修正）与 `gap`（距上次对话天数）。
+- `POST /api/romance/daily-actions/generate`：异步补齐当日推荐。参数：`relationshipId` 限定一位联系人；`force: true` 强刷一位（必须带 `relationshipId`）；`reshuffle: true` 换一批，可以不带 `relationshipId`，表示今天全部重来；`avoid` 是最多 4 个要避开的标题。
 - `POST /api/romance/daily-actions/:id/feedback`：设置 `status` 为 `pending`、`done` 或 `dismissed`。
 - `POST /api/romance/daily-actions/:id/plan`：创建或恢复计划会话；确认重建使用 `recreate: true`。
 

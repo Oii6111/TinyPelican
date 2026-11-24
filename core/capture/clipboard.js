@@ -6,7 +6,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { getPaths } = require('../lib/paths');
-const { parseChatDetail, getBatchContact, looksLikeChatText } = require('../lib/chat-parser');
+const { parseChatDetail, getBatchContact, resolveBatchTarget, looksLikeChatText } = require('../lib/chat-parser');
 const { loadConfig } = require('../lib/config');
 const { log } = require('../lib/log');
 const { applyVoiceFill } = require('../ingest/pipeline');
@@ -98,9 +98,14 @@ function parseSensorMedia(encoded) {
 }
 
 class ClipboardWatcher {
-  constructor({ onBatch = () => {}, config = null } = {}) {
+  constructor({ onBatch = () => {}, config = null, sessionReader = null, stripCapture = null } = {}) {
     this.onBatch = onBatch;
     this.config = config || loadConfig();
+    // 读「当前窗口是哪个会话」的实现（截标题条 + 视觉模型）。测试可注入假实现。
+    // 传 null 就用内置的；显式传 false 关掉（只靠发言人名字推断）。
+    this.sessionReader = sessionReader === undefined ? null : sessionReader;
+    // 截图实现（测试可注入假实现，避免真的去截屏）
+    this.stripCapture = stripCapture === undefined ? null : stripCapture;
     this.pollMs = this.config.pollMs || 700;
     // 最少匹配行数：按「参与匹配的原始行数」判定（一条块格式消息 = 3 行起），
     // 不是按消息条数，这样复制单条聊天消息也能被识别。
@@ -116,6 +121,7 @@ class ClipboardWatcher {
     // 不能用「覆盖定时器」的写法——那样前一批的新消息会被丢掉，而它们已经进了 seen，等于永久丢失。
     this._pendingBatches = [];
     this._debounceTimer = null;
+    this._flushing = false;
     this._restartTimer = null;
     this._healthTimer = null;
   }
@@ -301,13 +307,14 @@ class ClipboardWatcher {
     }
     // 同一段聊天又被复制了一次：不重复归档（见上面的 seen 去重），但要告诉上层「用户又要了一次」，
     // 否则回复建议卡片不会再弹出来。
-    this._emitBatch(msgs, fresh, windowRef, !fresh.length, media);
+    // 复制这一刻微信还在前台，先把标题条截下来；识别推迟到交付前
+    this._emitBatch(msgs, fresh, windowRef, !fresh.length, media, this._startStrip(windowRef));
   }
 
   // 静默窗口 250ms：把窗口内的复制都排进队列，结束时按复制顺序逐批交付。
   // 连续复制（比如快速连按 Ctrl+C 复制两段不同聊天）时不能吞掉任何一批：
   // 只要内容符合聊天记录格式，每一批都必须入库。
-  _emitBatch(msgs, fresh, windowRef, repeat, media = null) {
+  _emitBatch(msgs, fresh, windowRef, repeat, media = null, stripPromise = null) {
     const queued = this._pendingBatches;
     const previous = queued[queued.length - 1];
     const sameSelection = (a, b) => a.length === b.length && a.every((m, i) => msgKey(m) === msgKey(b[i]));
@@ -319,31 +326,116 @@ class ClipboardWatcher {
         fresh: previous.fresh.length ? previous.fresh : fresh,
         windowRef: windowRef || previous.windowRef,
         repeat: previous.repeat && repeat,
-        media: previous.media || media
+        media: previous.media || media,
+        stripPromise: previous.stripPromise || stripPromise
       };
     } else {
-      queued.push({ msgs, fresh, windowRef, repeat, media });
+      queued.push({ msgs, fresh, windowRef, repeat, media, stripPromise });
     }
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
     this._debounceTimer = setTimeout(() => this._flushBatches(), 250);
   }
 
-  _flushBatches() {
-    if (this._debounceTimer) clearTimeout(this._debounceTimer);
-    this._debounceTimer = null;
+  // 复制那一刻就把标题条截下来。微信这时还是前台，晚一点可能被别的窗口盖住——
+  // Qt 窗口被遮挡时 PrintWindow 会返回一片纯色，那就白截了。
+  // 只负责截，不负责识别；识别在交付前那一刻做。
+  _startStrip(windowRef) {
+    if (this.sessionReader === false) return null;
+    if (!windowRef || !windowRef.handle) return null;
+    if (!isWeixinProcess(windowRef.processName)) return null;
+    const captureCfg = this.config.capture || {};
+    if (captureCfg.readSessionTitle !== true) return null;
+    try {
+      const capture = this.stripCapture || require('./session-title').captureStrip;
+      return Promise.resolve(capture(windowRef.handle)).catch(() => null);
+    } catch {
+      return null;
+    }
+  }
+
+  // 把「截图 + 识别」两部分接起来。读当前窗口的会话名；任何一步失败都返回 null，
+  // 调用方退回「数发言人」的启发式，绝不挡住入库。
+  //
+  // 读不到会重截一次：复制那一刻微信理应在前台，但可能刚好被通知/弹窗盖住，
+  // 或者 Qt 窗口还没绘完就 PrintWindow。隔 250ms 再试一次基本都能拿到。
+  async _readSession(windowRef, stripPromise = null) {
+    if (this.sessionReader === false) return null;
+    if (!windowRef || !windowRef.handle) return null;
+    if (!isWeixinProcess(windowRef.processName)) return null;
+    const captureCfg = this.config.capture || {};
+    // 必须显式 true 才调用：这一步会截屏 + 调视觉模型，不该在无关调用里被动触发。
+    if (captureCfg.readSessionTitle !== true) return null;
+
+    const attempt = async (preCaptured) => {
+      let bytes = null;
+      try {
+        if (preCaptured) bytes = await preCaptured;
+        else {
+          const capture = this.stripCapture || require('./session-title').captureStrip;
+          bytes = await capture(windowRef.handle);
+        }
+      } catch {
+        bytes = null;
+      }
+      if (!bytes || !bytes.length) return null;
+      try {
+        const reader = this.sessionReader || require('./session-title').readTitleFromBytes;
+        const session = await reader(bytes, this.config);
+        return session && session.name ? session : null;
+      } catch (error) {
+        log('warn', 'capture', '读取窗口会话名失败，改用发言人推断：' + String((error && error.message) || error).slice(0, 200));
+        return null;
+      }
+    };
+
+    const first = await attempt(stripPromise);
+    if (first) return first;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (!this.running) return null;
+    return attempt(null);
+  }
+
+  _deliver(item, target) {
+    const contact = target.kind === 'contact' ? target.name : '';
+    log('info', 'capture', item.repeat
+      ? `捕获 ${item.msgs.length} 条重复消息（同一段聊天再次复制）`
+      : `捕获 ${item.fresh.length} 条新消息${target.kind === 'group' ? `（群聊：${target.displayName}）` : ''}`);
+    try {
+      this.onBatch({ msgs: item.fresh, allMsgs: item.msgs, contact, target, targetWindow: item.windowRef, repeat: item.repeat, media: item.media || null });
+    } catch (error) {
+      // 一批出错不影响后面的批次：只要没入库就是数据丢失，所以逐批兜住并记日志
+      log('error', 'capture', '批次交付失败：' + ((error && error.message) || error));
+    }
+  }
+
+  // 退出时用：不等视觉模型，直接按发言人推断交付，别把最后一次复制丢在缓冲里。
+  _flushSync() {
+    if (this._debounceTimer) { clearTimeout(this._debounceTimer); this._debounceTimer = null; }
     const queued = this._pendingBatches;
     this._pendingBatches = [];
     for (const item of queued) {
-      const contact = getBatchContact(item.msgs, this.selfNicknames);
-      log('info', 'capture', item.repeat
-        ? `捕获 ${item.msgs.length} 条重复消息（同一段聊天再次复制）`
-        : `捕获 ${item.fresh.length} 条新消息`);
-      try {
-        this.onBatch({ msgs: item.fresh, allMsgs: item.msgs, contact, targetWindow: item.windowRef, repeat: item.repeat, media: item.media || null });
-      } catch (error) {
-        // 一批出错不影响后面的批次：只要没入库就是数据丢失，所以逐批兜住并记日志
-        log('error', 'capture', '批次交付失败：' + ((error && error.message) || error));
+      this._deliver(item, resolveBatchTarget(item.msgs, this.selfNicknames, {}));
+    }
+  }
+
+  async _flushBatches() {
+    if (this._debounceTimer) clearTimeout(this._debounceTimer);
+    this._debounceTimer = null;
+    // 上一轮还在等视觉模型：让它先把队列吃完，避免两轮交错交付打乱顺序
+    if (this._flushing) return;
+    this._flushing = true;
+    try {
+      while (this._pendingBatches.length) {
+        const queued = this._pendingBatches;
+        this._pendingBatches = [];
+        for (const item of queued) {
+          // 窗口能告诉我们是哪个会话；读不到就退回「数发言人」。
+          const session = await this._readSession(item.windowRef, item.stripPromise);
+          this._deliver(item, resolveBatchTarget(item.msgs, this.selfNicknames, { session }));
+        }
       }
+    } finally {
+      this._flushing = false;
     }
   }
 
@@ -352,7 +444,7 @@ class ClipboardWatcher {
     clearInterval(this._healthTimer);
     this._healthTimer = null;
     // 停止前把排队中还没交付的批次先交出去，别让最后一次复制丢在缓冲里
-    if (this._pendingBatches.length) this._flushBatches();
+    if (this._pendingBatches.length) this._flushSync();
     else if (this._debounceTimer) {
       clearTimeout(this._debounceTimer);
       this._debounceTimer = null;

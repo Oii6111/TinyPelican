@@ -94,6 +94,54 @@ test('处理中新增消息留到下一轮，旧总结原子替换，失败保�
   assert.equal(chat.getMember('增量').chatSummary.messageCount, 3);
 });
 
+test('余额不足不是「记录坏了」：队列保持 pending、不累计失败次数，只把重试推远', async () => {
+  chat.ingestMessages('欠费', [message('第一条')]);
+  const id = 'summary-' + chat.getMember('欠费').id;
+  const billing = async () => ({ ok: false, error: '模型账户余额不足，请到模型服务商充值后再试。', billing: true });
+  await memory.processOnce({ config, jobId: id, complete: billing });
+  const paused = memory.getStatus('欠费').jobs[0];
+  assert.equal(paused.status, 'pending', '账户问题不该把任务打成失败');
+  assert.equal(paused.attempts, 0, '不该消耗重试次数');
+  assert.match(paused.error, /余额不足/);
+  assert.match(paused.error, /自动重试/);
+  assert.equal(paused.remaining, 1, '排队里的消息一条都不该丢');
+
+  // 冷却期（一分钟）里不该再打模型（否则每个联系人都要撞一次 402）
+  let calls = 0;
+  await memory.processOnce({ config, jobId: id, complete: async () => { calls++; return complete(); }, now: Date.now() + 30000 });
+  assert.equal(calls, 0, '冷却期内不该再请求模型');
+
+  // 充值之后（过了冷却期）自己接上
+  await memory.processOnce({ config, jobId: id, complete: async () => { calls++; return complete(); }, now: Date.now() + 90000 });
+  assert.equal(calls, 1);
+  assert.equal(memory.getStatus('欠费').jobs[0].remaining, 0);
+});
+
+test('充值后重启：余额问题停下的队列立刻恢复，不用等冷却期也不用一个个点重试', async () => {
+  chat.ingestMessages('充值后', [message('等我')]);
+  const pendingId = 'summary-' + chat.getMember('充值后').id;
+  chat.db.prepare("UPDATE memory_job SET status='pending',retry_at=?,error=? WHERE id=?")
+    .run(new Date(Date.now() + 600000).toISOString(), '模型账户余额不足，请到模型服务商充值后再试。 队列先停一会儿，一分钟后自动重试。', pendingId);
+
+  chat.ingestMessages('旧版本', [message('也等我')]);
+  const failedId = 'summary-' + chat.getMember('旧版本').id;
+  chat.db.prepare("UPDATE memory_job SET status='failed',attempts=3,error=? WHERE id=?")
+    .run('模型服务返回 402：{"error":{"message":"Insufficient Balance"}}', failedId);
+
+  // 模拟重启：模块重新加载，initialize() 再跑一次
+  delete require.cache[require.resolve('../core/memory/chat-memory')];
+  memory = require('../core/memory/chat-memory');
+  memory.initialize();
+
+  const pendingRow = chat.db.prepare('SELECT status,retry_at FROM memory_job WHERE id=?').get(pendingId);
+  assert.equal(pendingRow.status, 'pending');
+  assert.equal(pendingRow.retry_at, '', '充值后重启应当立刻可被领取');
+  // 旧版本留下的「失败」也要捞回来，不然 15 个联系人要一个个点
+  const failedRow = chat.db.prepare('SELECT status,attempts FROM memory_job WHERE id=?').get(failedId);
+  assert.equal(failedRow.status, 'pending');
+  assert.equal(failedRow.attempts, 0);
+});
+
 test('重启恢复 running 任务，清空及删除清除派生状态，空消息返回可操作错误', async () => {
   chat.ingestMessages('恢复', [message('未处理')]);
   const id = 'summary-' + chat.getMember('恢复').id;

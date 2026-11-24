@@ -191,6 +191,7 @@ export const api = {
       feedback: (id, status) => post('/api/romance/daily-actions/' + encodeURIComponent(id) + '/feedback', { status })
     },
     relationships: { list: () => get('/api/romance/relationships'), create: (data) => post('/api/romance/relationships', data), update: (id, data) => post('/api/romance/relationships/' + encodeURIComponent(id), data), remove: (id) => del('/api/romance/relationships/' + encodeURIComponent(id)), setPrimary: (id) => post('/api/romance/relationships/' + encodeURIComponent(id) + '/primary') },
+    groups: { list: () => get('/api/romance/groups'), get: (name) => get('/api/romance/groups/' + encodeURIComponent(name)), addMember: (group, member) => post('/api/romance/groups/' + encodeURIComponent(group) + '/members/' + encodeURIComponent(member), {}) },
     coach: (data) => post('/api/romance/coach', data)
   },
 

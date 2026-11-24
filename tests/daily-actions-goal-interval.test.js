@@ -94,6 +94,34 @@ test('helpers expose day maths and a stable gap summary', () => {
   assert.equal(gapFor([], '2026-11-15', '小夏').known, false);
 });
 
+test('同一天补填目的后，过期的「还没填目的」休息理由不再挂在首页，并且会重新生成', async context => {
+  const state = fixture(context);
+  const find = name => state.service.list().contacts.find(item => item.contactName === name)
+    || state.service.list().goalMissing.contacts.find(item => item.contactName === name);
+
+  // 上午：小夏还没填社交目的 → 落一条「还没填目的」的休息
+  state.relationships[0].goal = '';
+  state.service.generate();
+  await state.service.whenIdle();
+  const before = state.service.list().goalMissing.contacts.find(item => item.contactName === '小夏');
+  assert.equal(before.status, 'resting');
+  assert.match(before.emptyReason, /还没填社交目的/);
+
+  // 下午：用户把目的填上了，旧理由描述的状态已经不存在
+  state.relationships[0].goal = '慢慢了解彼此的兴趣';
+  const after = state.service.list().contacts.find(item => item.contactName === '小夏');
+  assert.ok(after, '填了目的就该回到行动列表');
+  assert.equal(after.interval, 'build');
+  assert.equal(after.status, 'missing', '过期的休息理由要当成还没生成');
+  assert.equal(after.emptyReason, '');
+  assert.equal(after.hasNewData, true);
+
+  // 页面看到 missing 会自己补生成，这一步不能被「已有队列」挡掉
+  state.service.generate();
+  await state.service.whenIdle();
+  assert.equal(find('小夏').status, 'ready');
+});
+
 test('a 了解 goal rests the next day and resumes on the day after', async context => {
   const state = fixture(context);
   const statusOf = () => state.service.list().contacts.find(item => item.contactName === '小夏').status;
@@ -115,7 +143,7 @@ test('a 了解 goal rests the next day and resumes on the day after', async cont
   assert.equal(resting.hasNewData, false);
   assert.equal(resting.intervalDays, 2);
   assert.deepEqual(resting.actions, []);
-  const nobody = state.service.list().contacts.find(item => item.contactName === '小林');
+  const nobody = state.service.list().goalMissing.contacts.find(item => item.contactName === '小林');
   assert.equal(nobody.status, 'resting');
   assert.equal(nobody.interval, 'unset');
   assert.match(nobody.emptyReason, /还没填社交目的/);
@@ -302,11 +330,105 @@ test('an unanswered message tightens a weekly goal to a shorter cycle', async co
 
 test('parsing accepts a resting payload and rejects one that carries actions', () => {
   const payloadContext = { evidenceSources: [{ id: 'message:1', type: 'message', text: '想去看展' }] };
+  // 形状新增了节奏字段，这里只断言「空建议 + 休息标记」这些语义
   const resting = parseDailyActions(JSON.stringify({ actions: [], emptyReason: '今天不必行动。', resting: true }), payloadContext);
-  assert.deepEqual(resting, { ok: true, actions: [], emptyReason: '今天不必行动。', resting: true });
+  assert.equal(resting.ok, true);
+  assert.deepEqual(resting.actions, []);
+  assert.equal(resting.emptyReason, '今天不必行动。');
+  assert.equal(resting.resting, true);
   const plain = parseDailyActions(JSON.stringify({ actions: [], emptyReason: '资料不足。' }), payloadContext);
-  assert.deepEqual(plain, { ok: true, actions: [], emptyReason: '资料不足。' });
+  assert.equal(plain.ok, true);
+  assert.deepEqual(plain.actions, []);
   assert.equal(plain.resting, undefined);
+  // 模型说「今天别打扰」也算休息，即使没写 resting
+  const veto = parseDailyActions(JSON.stringify({ shouldGenerate: false, actions: [], cadenceReason: '对方刚说在忙' }), payloadContext);
+  assert.equal(veto.ok, true);
+  assert.equal(veto.shouldGenerate, false);
+  assert.equal(veto.emptyReason, '对方刚说在忙', '休息的理由可以只写在 cadenceReason');
   const conflict = parseDailyActions(JSON.stringify({ actions: [{ kind: 'topic', title: 't', summary: 's', reason: 'r', evidenceIds: ['message:1'] }], emptyReason: '', resting: true }), payloadContext);
   assert.equal(conflict.ok, false);
+});
+
+test('「成为男女朋友」这类目标必须判成推进，不能落到默认的「了解」', () => {
+  const { intervalForGoal } = require('../core/romance/goal-interval');
+  for (const goal of ['成为男女朋友', '想在一起', '做我女朋友', '确立关系', '开始恋爱']) {
+    const iv = intervalForGoal(goal);
+    assert.equal(iv.id, 'pursue', `${goal} 应该判成推进，实际 ${iv.id}`);
+    assert.equal(iv.matched, 'pursue');
+  }
+  // 维持类不能被推进规则误伤
+  assert.equal(intervalForGoal('维持老朋友的关系').id, 'maintain');
+  assert.equal(intervalForGoal('先暂停一段时间').id, 'pause');
+});
+
+test('目标没被任何关键词命中时 matched 为 null（公式只当兜底基准）', () => {
+  const { intervalForGoal } = require('../core/romance/goal-interval');
+  const iv = intervalForGoal('随便看看吧');
+  assert.equal(iv.id, 'build');
+  assert.equal(iv.matched, null, '兜底档必须能和「按目标算出来的」区分开');
+});
+
+test('推进档 + 聊得勤：基准 1 天 ×1.5 四舍五入成 2 天', () => {
+  const { intervalForGoal, adjustInterval, signalsFrom } = require('../core/romance/goal-interval');
+  const base = intervalForGoal('成为男女朋友');
+  const result = adjustInterval(base, signalsFrom({ gap: { known: true, daysSinceLastMessage: 1 }, recentCount: 80, feedback: { done: 0, dismissed: 0 } }));
+  assert.equal(result.days, 2);
+  assert.equal(result.baseDays, 1);
+  assert.deepEqual(result.reasons, ['最近聊得很勤']);
+});
+
+// ── 节奏决策：证据包 + 护栏 ──────────────────────────────────────────────
+const { buildCadenceEvidence, clampIntervalDays, WEIGHTS } = require('../core/romance/cadence');
+
+test('证据包只装客观来源，权重齐备', () => {
+  const evidence = buildCadenceEvidence({
+    goal: '成为男女朋友',
+    gap: { known: true, daysSinceLastMessage: 3, lastSpeaker: '我', ownerSpokeLast: true },
+    messageStats: { messages7d: 42, messages30d: 180, ownerShare: 0.6 },
+    feedback: { done: 1, dismissed: 0 },
+    schedules: [{ title: '看展', at: '2026-11-26T10:00:00Z', inDays: 1 }],
+    previous: { days: 2, decidedAt: '2026-11-24T00:00:00Z', reason: '刚聊完' }
+  });
+  assert.deepEqual(Object.keys(evidence.weights).sort(), ['cadence', 'feedback', 'goal', 'schedule']);
+  assert.equal(evidence.weights.goal, WEIGHTS.goal);
+  assert.equal(evidence.sources.goal.text, '成为男女朋友');
+  assert.equal(evidence.sources.cadence.messages7d, 42);
+  assert.equal(evidence.sources.schedule.upcoming[0].inDays, 1);
+  assert.equal(evidence.previous.intervalDays, 2);
+  // 描述性判断（关系阶段/画像）不应出现在证据包里
+  const text = JSON.stringify(evidence);
+  assert.ok(!/关系阶段|relationshipStage|画像/.test(text), '节奏决策不能吃 AI 自己推断的描述');
+});
+
+test('证据包对缺失字段给 null，不让模型去猜', () => {
+  const evidence = buildCadenceEvidence({ goal: '', gap: { known: false } });
+  assert.equal(evidence.sources.cadence.daysSinceLastMessage, null);
+  assert.equal(evidence.sources.cadence.ownerShare, null);
+  assert.equal(evidence.previous, null);
+});
+
+test('间隔护栏：1–30 天，且单次变动不超过 2 倍', () => {
+  // 上下界
+  assert.equal(clampIntervalDays(99, null).days, 30);
+  assert.equal(clampIntervalDays(0, null).days, 1);
+  assert.equal(clampIntervalDays(3, null).days, 3);
+  // ±2 倍：上一版 2 天，最多到 4 天、最少 1 天
+  assert.equal(clampIntervalDays(10, 2).days, 4);
+  assert.equal(clampIntervalDays(1, 2).days, 1);
+  assert.equal(clampIntervalDays(3, 2).days, 3);
+  // 上一版 6 天：3–12 天
+  assert.equal(clampIntervalDays(30, 6).days, 12);
+  assert.equal(clampIntervalDays(1, 6).days, 3);
+  // 没给天数沿用上一版
+  const fallback = clampIntervalDays(null, 5);
+  assert.equal(fallback.days, 5);
+  assert.equal(fallback.clamped, true);
+  // 被夹住时要留下说明，能写进决策日志
+  assert.match(clampIntervalDays(10, 2).note, /2 倍/);
+});
+
+test('边界：一直判最小值不会被夹住来回弹', () => {
+  let days = 2;
+  for (let i = 0; i < 5; i += 1) days = clampIntervalDays(1, days).days;
+  assert.equal(days, 1);
 });

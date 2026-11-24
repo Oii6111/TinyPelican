@@ -3,11 +3,17 @@
 const dshWeb = require('../../agent/dsh-web-client');
 const webAuth = require('../../agent/dsh-web-auth');
 
+// 情感大师只跟真人聊：群聊和群里还没加为联系人的人，都不是它的联系人备选。
+function coachCandidate(member) {
+  return !!member && member.kind !== 'group' && member.kind !== 'member';
+}
+const NOT_A_CONTACT = '群聊和群里还没添加的人不会出现在情感大师的联系人里，请先选一个联系人。';
+
 module.exports = (router, ctx) => {
   router.get('/api/agent/coach/contacts', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const chatDb = require('../../memory/chat-db');
-    return ctx.json(res, 200, { contacts: chatDb.listMembers().map(item => ({ name: item.name, label: item.remark || item.name })) });
+    return ctx.json(res, 200, { contacts: chatDb.listMembers().filter(coachCandidate).map(item => ({ name: item.name, label: item.remark || item.name })) });
   });
   router.post('/api/agent/coach/contact', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -19,6 +25,10 @@ module.exports = (router, ctx) => {
     try { body = JSON.parse(await ctx.readBody(req)); }
     catch { return ctx.json(res, 400, { error: '联系人请求格式无效。' }); }
     if (typeof body?.contactName !== 'string') return ctx.json(res, 400, { error: '请选择联系人。' });
+    const name = body.contactName.trim();
+    const target = name ? require('../../memory/chat-db').getMember(name) : null;
+    if (name && !target) return ctx.json(res, 404, { error: '联系人不存在，请刷新列表。' });
+    if (!coachCandidate(target)) return ctx.json(res, 400, { error: NOT_A_CONTACT });
     try {
       const result = require('../../agent/coach-workspaces').prepareContact(body.contactName, {
         chatDb: require('../../memory/chat-db'),

@@ -366,7 +366,7 @@ body {
 .daily-contact-state, .daily-loading { color: var(--text-2); background: #fbf8f6; }
 .daily-new-data { color: #93663e; background: #fff6e6; }
 .daily-error { color: #a44742; background: #fff0ed; }
-.daily-action-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) 90px auto auto auto; align-items: center; gap: 8px; min-height: 42px; padding: 5px 8px; border-bottom: 1px solid #f1e5df; background: rgba(255,255,255,.58); color: var(--text); }
+.daily-action-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) 90px auto auto auto auto; align-items: center; gap: 8px; min-height: 42px; padding: 5px 8px; border-bottom: 1px solid #f1e5df; background: rgba(255,255,255,.58); color: var(--text); }
 .daily-action-row:first-child { border-top: 1px solid #f1e5df; }
 .daily-action-row:hover { background: rgba(255,255,255,.9); }
 .daily-action-kind { display: inline-block; width: fit-content; color: #9b5f54; background: #fff0e9; border-radius: 5px; padding: 3px 7px; font-size: 10px; line-height: 1.3; white-space: nowrap; }
@@ -375,12 +375,16 @@ body {
 .daily-goal-row .daily-disclosure { margin: 0; }
 .daily-goal-label { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .daily-list-status.is-resting { color: #8a7c5c; background: #fdf8ec; border-radius: 8px; }
+.daily-rest-reason { margin: 4px 0 0; color: var(--text-3); font-size: 11px; line-height: 1.7; }
 .daily-gap-note { flex-shrink: 0; color: var(--text-3); font-size: 10px; white-space: nowrap; }
 .daily-interval-note { flex-shrink: 0; color: #9b6a4f; background: #fff3e9; border-radius: 6px; padding: 2px 7px; font-size: 10px; white-space: nowrap; }
 .daily-action-contact { min-width: 0; overflow: hidden; border: 0; background: transparent; color: #8e6259; font: inherit; font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .daily-action-contact:hover { color: var(--accent-text); text-decoration: underline; }
 .daily-action-row .btn { white-space: nowrap; font-size: 11px; padding: 4px 6px; min-height: 28px; box-shadow: none; }
 .daily-action-row .daily-plan-link { color: var(--accent-text); }
+.daily-action-row .daily-reshuffle-one { padding: 0 7px; font-size: 13px; line-height: 1; color: var(--text-2); }
+.daily-action-row .daily-reshuffle-one:hover { color: var(--accent-text); }
+.daily-notice { margin: 0 0 6px; padding: 8px 12px; border-radius: 9px; font-size: 12px; line-height: 1.7; color: #8a6a3a; background: #fff6e6; }
 .daily-action-row.is-processed { grid-template-columns: 68px minmax(0, 1fr) 90px auto auto; }
 .daily-action-row.is-processed { color: var(--text-2); background: rgba(255,255,255,.35); }
 .daily-action-state { color: var(--text-3); font-size: 11px; white-space: nowrap; }

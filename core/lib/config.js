@@ -105,6 +105,11 @@ const DEFAULTS = {
   },
   capture: {
     enabled: true,
+    // 复制聊天时截一张窗口顶部标题条，用视觉模型读出「当前是哪个会话」。
+    // 微信电脑版是单窗格、窗口标题恒为「微信」，剪贴板里也没有群名，
+    // 所以只有这一条路能区分「和他私聊」和「群里只有他一个人在说话」。
+    // 只截标题条、不截消息正文；读不出来就退回按发言人推断，不影响入库。
+    readSessionTitle: true,
     replySuggestions: {
       enabled: true,
       optionCount: 3,

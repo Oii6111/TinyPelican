@@ -27,12 +27,20 @@ function normalize(input = {}, existing = {}) {
     updatedAt: stamp
   };
 }
+
+// 群不是「人」：群没有关系档案，也不能成为 AI 情感大师的联系人。
+// 兜在存储层，是因为建档有四条入口（关系页、导入自动建档、意图确认、每日行动），
+// 任何一条漏了都会冒出一段「和群的关系」。
+function isGroupSubject(name) {
+  try { return require('../chat-db').getMember(name)?.kind === 'group'; } catch { return false; }
+}
+
 function list() { return readAll(); }
 function get(id) { return readAll().relationships.find(item => item.id === id) || null; }
 function create(input) {
   const state = readAll();
   const relationship = normalize(input);
-  if (!relationship.contactName) return null;
+  if (!relationship.contactName || isGroupSubject(relationship.contactName)) return null;
   state.relationships.push(relationship);
   if (!state.primaryId) state.primaryId = relationship.id;
   save(state);
@@ -43,7 +51,7 @@ function update(id, input) {
   const index = state.relationships.findIndex(item => item.id === id);
   if (index < 0) return null;
   const relationship = normalize(input, state.relationships[index]);
-  if (!relationship.contactName) return null;
+  if (!relationship.contactName || isGroupSubject(relationship.contactName)) return null;
   state.relationships[index] = relationship;
   save(state);
   return relationship;
@@ -68,6 +76,7 @@ function setPrimary(id) {
 function ensureForContact(contactName) {
   const name = String(contactName || '').trim();
   if (!name || name === 'inbox' || /未归属/.test(name)) return null;
+  if (isGroupSubject(name)) return null;
   return readAll().relationships.find(item => item.contactName === name)
     || create({ contactName: name, type: '待了解', stage: '待分析', status: '待分析' });
 }

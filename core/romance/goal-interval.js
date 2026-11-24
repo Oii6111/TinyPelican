@@ -31,9 +31,11 @@ const INTERVAL_META = Object.freeze([
 ]);
 
 // 顺序有意义：先看「暂停」，再看「推进」，最后才落到「了解」。
+// pursue 里必须把「成为/做 男女朋友、在一起、恋爱」这些说法收全——
+// 漏掉一个，用户写的就是这个目标，却会被当成「没认出来」按默认节奏走。
 const RULES = Object.freeze([
   { id: 'pause', re: /暂停|先放一放|放一放|缓一缓|冷处理|搁置|不再主动|不想联系|先不联系|先算了/ },
-  { id: 'pursue', re: /追|表白|告白|确定关系|脱单|约(他|她|出来|一次|见面)|推进|尽快|主动联系|单独见面/ },
+  { id: 'pursue', re: /追|表白|告白|确定关系|确立关系|脱单|男女朋友|女朋友|男朋友|在一起|恋人|情侣|恋爱|交往|约(他|她|出来|一次|见面)|推进|尽快|主动联系|单独见面/ },
   { id: 'maintain', re: /维持|保持|老朋友|好友|家人|父母|亲戚|偶尔|不定期|日常问候|礼尚往来/ },
   { id: 'build', re: /了解|熟悉|慢慢|先聊|多聊|观察|认识|试探/ }
 ]);
@@ -51,15 +53,20 @@ function effectiveGoal(relationship, member) {
   return String(relationship?.goal || member?.socialGoal || '').trim();
 }
 
+// matched 记录是哪个规则命中的；null 表示「没认出来，走了兜底」。
+// 两者算出来的间隔可能一样（兜底恰好也是 build），但对用户是两种完全不同的信息：
+// 「这是按你的目标算的」vs「你的目标我没看懂，先按默认来了」。
 function intervalForGoal(goal) {
   const text = String(goal || '').trim();
-  if (!text) return INTERVALS.unset;
+  if (!text) return { ...INTERVALS.unset, matched: 'unset' };
   for (const rule of RULES) {
-    if (rule.re.test(text)) return INTERVALS[rule.id];
+    if (rule.re.test(text)) return { ...INTERVALS[rule.id], matched: rule.id };
   }
-  return INTERVALS.build;
+  return { ...INTERVALS.build, matched: null };
 }
 
+// 关键词表只是「模型还没判过节奏时的兜底基准」。
+// 最终天数由模型结合客观来源判定，存在 romance_interval_state 里（见 cadence.js）。
 function intervalOf(relationship, member) {
   return intervalForGoal(effectiveGoal(relationship, member));
 }
@@ -80,7 +87,7 @@ function signalsFrom({ gap, recentCount, feedback } = {}) {
 
 /** 基准 × 修正，夹在 1–30 天之间；暂停档不参与换算。 */
 function adjustInterval(base, signals = {}) {
-  if (base.days == null) return { base, id: base.id, label: base.label, days: null, baseDays: null, factor: null, reasons: [] };
+  if (base.days == null) return { base, id: base.id, label: base.label, days: null, baseDays: null, factor: null, reasons: [], matched: base.matched ?? null, source: base.source || null };
   let factor = 1;
   const reasons = [];
   for (const [key, rule] of Object.entries(ADJUSTMENTS)) {
@@ -89,7 +96,7 @@ function adjustInterval(base, signals = {}) {
     reasons.push(rule.label);
   }
   const days = Math.max(1, Math.min(MAX_INTERVAL_DAYS, Math.round(base.days * factor)));
-  return { base, id: base.id, label: base.label, days, baseDays: base.days, factor, reasons };
+  return { base, id: base.id, label: base.label, days, baseDays: base.days, factor, reasons, matched: base.matched ?? null, source: base.source || null };
 }
 
 module.exports = { INTERVALS, INTERVAL_META, RULES, ADJUSTMENTS, MAX_INTERVAL_DAYS, ACTIVE_CHAT_MIN,

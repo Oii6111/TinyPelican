@@ -74,6 +74,45 @@ test('DSH 页面连接：复用服务、HttpOnly 登录交接及错误处理', a
   assert.match((await invoke()).data.error, /无法连接/);
 });
 
+test('情感大师的联系人备选里没有群，也没有群里还没添加的人', async () => {
+  const chatDb = require('../core/memory/chat-db');
+  const { ingestMessages } = require('../core/ingest/pipeline');
+  chatDb.ingestMessages('小雨', [{ name: '小雨', ts: '2026-11-20 10:00', type: 'text', content: '在吗' }]);
+  // 一个群，外加只在群里出现过的老王（kind='member'）
+  ingestMessages([{ name: '老王', ts: '2026-11-20 10:05', type: 'text', content: '几个' }],
+    { kind: 'group', name: '读书会', displayName: '读书会', remark: '读书会', members: ['老王'] });
+
+  const routes = new Map();
+  register({
+    get(route, callback) { routes.set(`GET ${route}`, callback); },
+    post(route, callback) { routes.set(`POST ${route}`, callback); }
+  }, {
+    config: {},
+    readBody: async req => JSON.stringify(req.body || {}),
+    json(res, code, data) { res.status = code; res.data = data; }
+  });
+  const invoke = async (route, body = {}) => {
+    const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; } };
+    await routes.get(route)({ headers: { host: '127.0.0.1:18791', origin: 'http://127.0.0.1:18791' }, body }, response);
+    return response;
+  };
+
+  const list = await invoke('GET /api/agent/coach/contacts');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.data.contacts.map(item => item.name), ['小雨'], '群和未添加的人都不该出现在备选里');
+
+  // 就算前端绕过列表直接点，也不让群进情感大师
+  const group = await invoke('POST /api/agent/coach/contact', { contactName: '读书会' });
+  assert.equal(group.status, 400);
+  assert.match(group.data.error, /群聊和群里还没添加的人/);
+  const stranger = await invoke('POST /api/agent/coach/contact', { contactName: '老王' });
+  assert.equal(stranger.status, 400);
+  const missing = await invoke('POST /api/agent/coach/contact', { contactName: '不存在的人' });
+  assert.equal(missing.status, 404);
+  const contact = await invoke('POST /api/agent/coach/contact', { contactName: '小雨' });
+  assert.equal(contact.status, 200, '真人联系人照常可以进情感大师');
+});
+
 test('DSH 登录交接接口受小鹈鹕登录保护', async () => {
   const { createServer } = require('../core/server');
   const server = createServer({ config: { auth: { enabled: true, username: 'test', password: 'test-password' } } });

@@ -65,7 +65,10 @@ function fixture(context) {
 test('daily generation isolates each contact, preserves goals and bounds evidence to matched records', async context => {
   const state = fixture(context);
   const initial = state.service.list();
-  assert.deepEqual(initial.contacts.map(contact => contact.contactName), ['小夏', '小林']);
+  // 没填社交目的的联系人不再出现在 contacts 里，改为挂在 goalMissing 下（前端只显示一行计数）
+  assert.deepEqual(initial.contacts.map(contact => contact.contactName), ['小夏']);
+  assert.equal(initial.goalMissing.count, 1);
+  assert.deepEqual(initial.goalMissing.contacts.map(contact => contact.contactName), ['小林']);
   assert.equal(initial.contacts[0].status, 'missing');
   assert.equal(state.calls.length, 0);
   assert.equal(state.created.length, 0);
@@ -133,7 +136,9 @@ test('a contact queued while the previous drain settles starts without another r
   queueMicrotask(() => queueMicrotask(() => state.service.generate({ relationshipId: 'rel-2' })));
   await state.service.whenIdle();
   assert.equal(state.calls.length, 2);
-  assert.deepEqual(state.service.list().contacts.map(contact => contact.status), ['ready', 'ready']);
+  const after = state.service.list();
+  assert.deepEqual(after.contacts.map(contact => contact.status), ['ready']);
+  assert.deepEqual(after.goalMissing.contacts.map(contact => contact.status), ['ready']);
 });
 
 test('same-day cache survives refreshes, completed suggestions persist and only manual updates use new data', async context => {
@@ -307,7 +312,7 @@ test('daily action routes validate mutations and never trigger generation on GET
     assert.equal((await generate({ body }, response)).status, 400);
   }
   assert.equal((await generate({ body: '{"relationshipId":"rel-1","force":true}' }, response)).status, 202);
-  assert.deepEqual(calls, [{ relationshipId: 'rel-1', force: true }]);
+  assert.deepEqual(calls, [{ relationshipId: 'rel-1', force: true, avoid: [] }]);
   const feedback = handlers.get('POST /api/romance/daily-actions/:id/feedback');
   assert.equal((await feedback({ body: '{"status":"done"}' }, response, {}, { id: 'action-1' })).body.action.id, 'action-1');
 });

@@ -54,7 +54,11 @@ async function fixture(context, initial) {
     requests.push({ url, body });
     if (url === '/api/romance/daily-actions') return Response.json(data);
     if (url.endsWith('/generate')) {
-      for (const contact of data.contacts) if (contact.status === 'missing' || contact.relationshipId === body.relationshipId) contact.status = 'queued';
+      // 服务端行为：换一批会 force 重算，联系人先进入 queued，模型跑完才回结果
+      for (const contact of data.contacts) {
+        if (contact.status === 'missing' || contact.relationshipId === body.relationshipId
+          || (body.reshuffle && contact.relationshipId)) contact.status = 'queued';
+      }
       return Response.json({ ok: true }, { status: 202 });
     }
     if (url.endsWith('/feedback')) {
@@ -169,6 +173,36 @@ test('feedback on a replaced recommendation refreshes the card instead of claimi
   assert.ok(text('推荐已更新'));
 });
 
+test('没行动的联系人不在列表里占行，两句汇总也不显示；原因和补填目的收进折叠区', async context => {
+  const data = { date: '2026-11-15', contacts: [
+    { contactName: '小雨', label: '小雨', relationshipId: 'rain', goal: '了解共同兴趣', status: 'ready', actions: [
+      { id: 'rain-action', status: 'pending', kind: 'topic', title: '聊聊最近看的电影', summary: '接着昨天的话题。', reason: '她主动分享了电影。', evidence: [] }
+    ] },
+    { contactName: '小夏', label: '夏夏', relationshipId: 'summer', goal: '', missingGoal: true, status: 'resting',
+      emptyReason: '还没填社交目的，这里暂不生成今日行动；填了之后会按目的安排节奏。', actions: [] },
+    { contactName: '阿岚', label: '阿岚', relationshipId: 'lan', goal: '保持老朋友的日常问候', status: 'resting',
+      emptyReason: '间隔：约每 3 天一次；2 天前刚给过建议，今天先不打扰。', actions: [] }
+  ], goalMissing: { count: 1, contacts: [
+    { contactName: '小林', label: '小林', relationshipId: 'lin', goal: '', missingGoal: true, interval: 'unset',
+      status: 'resting', emptyReason: '还没填社交目的，这里暂不生成今日行动；填了之后会按目的安排节奏。', actions: [] }
+  ] } };
+  const { view } = await fixture(context, data);
+  view.show();
+  await settle();
+  const nodes = view.element.all();
+  const textOf = node => node.textContent || '';
+  const list = nodes.find(node => node.className === 'daily-actions-list');
+  // 列表里只剩真正的待办，静止的人一行都不占
+  assert.equal(list.children.filter(node => node.className === 'daily-list-status').length, 0);
+  assert.equal(nodes.some(node => /夏夏：|阿岚：|小林：/.test(textOf(node))), false);
+  // 「还有 N 位没填目的」「另外 N 位今天按节奏先不打扰」这两句都不再显示
+  assert.equal(nodes.some(node => /位联系人没填社交目的|位今天按节奏先不打扰/.test(textOf(node))), false);
+  // 但信息没丢：原因还在「推荐设置与依据」里，没填目的的人也能在那里补填
+  assert.ok(nodes.some(node => textOf(node).includes('2 天前刚给过建议')));
+  assert.ok(nodes.some(node => textOf(node).includes('还没填社交目的，这里暂不生成今日行动')));
+  assert.ok(nodes.some(node => textOf(node).includes('填写目标，让建议更贴近你')));
+});
+
 test('visible refresh discovers a new local day without intercepting vertical scrolling', async context => {
   const { view, setData, timers, requests } = await fixture(context, sample());
   view.show();
@@ -191,7 +225,9 @@ test('todo rows omit contact headings and secondary content and never render nul
   await settle();
   const list = view.element.all().find(node => node.className === 'daily-actions-list');
   const row = list.children.find(node => node.className === 'daily-action-row');
-  assert.equal(row.children.length, 6);
+  assert.equal(row.children.length, 7);
+  // 最后一列是「换一批」图标按钮
+  assert.equal(row.children.at(-1).attributes['data-daily-control'], 'reshuffle:rain-action');
   assert.equal(row.children.filter(node => node.textContent === '小雨').length, 1);
   assert.equal(row.all().some(node => node.tag === 'details' || node.tag === 'textarea'), false);
   assert.equal(view.element.all().some(node => node.className === 'daily-contact-label'), false);
@@ -215,4 +251,49 @@ test('goal input is disabled during save and an unsaved draft survives failed pe
   await saving;
   assert.equal(find('goal:小雨').disabled, false);
   assert.equal(find('goal:小雨').value, '希望先了解彼此');
+});
+
+// 换一批是异步的：POST 只返回 202，模型还在跑。这时候就比对必然看到旧结果，
+// 于是误报「没换出新的」。结论必须等到队列跑空以后再下。
+test('换一批：模型还在跑的时候不能下结论说没换出新的', async context => {
+  const state = await fixture(context, sample());
+  const { view, find, setData, text } = state;
+  view.show();
+  await settle();
+
+  await find('reshuffle:all').listeners.click();
+  await settle();
+
+  // 后端刚把联系人置为 queued，结果还没出来
+  assert.equal(text('没换出新的'), undefined, '模型还没跑完，不该提前下结论');
+  assert.equal(text('这次确实没有更合适的建议'), undefined);
+
+  // 模型跑完，换出一条全新的建议
+  const done = sample();
+  done.contacts[0].actions = [{ id: 'rain-action-new', status: 'pending', kind: 'care',
+    title: '问问她面试准备得怎么样', summary: '接着上次提到的面试，给一个具体的关心。', reason: '她最近在准备面试。', evidence: [] }];
+  setData(done);
+  await find('check').listeners.click();
+  await settle();
+
+  assert.equal(text('这次确实没有更合适的建议'), undefined, '换出了新建议就不该再报这句');
+  assert.ok(text('问问她面试准备得怎么样'), '新建议应该渲染出来');
+});
+
+test('换一批：真的没换出来时，等生成结束后如实说明', async context => {
+  const state = await fixture(context, sample());
+  const { view, find, setData, text } = state;
+  view.show();
+  await settle();
+
+  await find('reshuffle:all').listeners.click();
+  await settle();
+  assert.equal(text('这次确实没有更合适的建议'), undefined);
+
+  // 模型跑完，还是同一条（服务端 reused 了原来的）
+  setData(sample());
+  await find('check').listeners.click();
+  await settle();
+
+  assert.ok(text('这次确实没有更合适的建议'), '确认没换出来时才提示，而且措辞要说清楚是「确实没有」');
 });

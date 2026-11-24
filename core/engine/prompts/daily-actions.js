@@ -15,7 +15,10 @@ const STRATEGY_RULES = [
   '区分用户、联系人和第三人的表达，转述与假设不是联系人的事实。资料相互矛盾时明确不确定性，不把用户的期待写成对方的感受。',
   '发现明确拒绝、要求空间、威胁、控制、羞辱或强迫时，优先尊重拒绝、保护边界、暂停推进；必要时建议寻找可信的人或专业支持。不能用所谓恋爱策略绕过对方边界。',
   '用户标记完成只表示执行过该行动，不证明对方积极回应；今日忽略只表示今日不采用，不推断拒绝关系。当天已完成或忽略的行动不重复推荐，近期未获新依据时不反复制造相同任务。',
-  '建议应具体且与证据匹配，解释为什么今天适合、如何服务目标。可以建议暂缓行动；资料不足就明确说明，不为了凑数生成建议。不保证关系结果。'
+  '建议应具体且与证据匹配，解释为什么今天适合、如何服务目标。可以建议暂缓行动；资料不足就明确说明，不为了凑数生成建议。不保证关系结果。',
+  // 换一批：光靠服务端把重复标题过滤掉是不行的——过滤完就一条都不剩，用户看到的是「没换出新的」。
+  // 必须让模型知道这几条已经被拒过一次，才不会原地再给一遍。
+  '输入里的 avoidSuggestions 是用户刚点过「换一批」、明确不想再看到的建议标题。不要换个说法重复同一件事，也不要只改标点或顺序：请换一个真正不同的角度（换 kind、换切入点、换时机都可以）。如果确实没有别的方向，就返回空 actions，并在 emptyReason 用一句话说明为什么暂时没有新的建议——这比硬凑一条更有用。'
 ].join('\n');
 
 function buildDailyActionsPrompt(context = {}) {
@@ -24,7 +27,14 @@ function buildDailyActionsPrompt(context = {}) {
     '每条建议是首页可直接理解的短建议，详细分步骤计划由用户进入 AI 教练后再展开。不要把同一行动拆成两条凑数。',
     STRATEGY_RULES,
     '只输出严格 JSON 对象，不要 Markdown 代码块、前后解释或思考过程。格式：',
-    '{"actions":[{"kind":"topic","title":"行动标题","summary":"具体可以做什么","reason":"为什么现在适合、与用户目标有什么关系","evidenceIds":["输入中实际存在的依据编号"]}],"emptyReason":"","resting":false}',
+    '{"shouldGenerate":true,"intervalDays":2,"cadenceReason":"","drivers":[""],"actions":[{"kind":"topic","title":"行动标题","summary":"具体可以做什么","reason":"为什么现在适合、与用户目标有什么关系","evidenceIds":["输入中实际存在的依据编号"]}],"emptyReason":"","resting":false}',
+    // 节奏和内容一次判完：分开判会互相打架（公式说该提醒，模型又说没话可说）。
+    '节奏与内容一起定，顺序是：先判「今天该不该打扰、隔几天」，再判「说什么」。',
+    '节奏只看 cadence.sources 里的客观事实和聊天原文，按 cadence.weights 的顺序权衡：goal 是你自己写的目标（最重要）、cadence 是间隔与消息量、feedback 是对历史建议的采纳与忽略、schedule 是临近日程（承诺和生日可以覆盖节奏）。',
+    '关系阶段、关系状态、画像与关系分析是描述性判断，**不参与节奏决策**——用它们反过来推提醒频率会形成自证循环。',
+    'cadence.previous 是上一版决策。intervalDays 要写 1–30 的整数；允许调整，但别忽高忽低。服务端会把它夹进合理区间，被夹住时以服务端为准。',
+    'shouldGenerate=false 表示今天不该打扰（对方刚说在忙、刚聊完、节奏没到、或资料实在不够）。此时 actions 必须为空，并用 cadenceReason 和 emptyReason 说清楚原因。',
+    'cadenceReason 用一句话说明频率是怎么定的，drivers 列出真正影响这次判断的 1～4 个来源（例如「目标：成为男女朋友」「近7天 80 条消息」「今天是对方生日」）。',
     'resting 只在「今天不必行动」时设为 true，此时 actions 必须为空；资料不足但本该有行动时 resting 保持 false，只填 emptyReason。忽略 resting 字段等同于 false。',
     'kind 仅允许 reply（接续聊天）、topic（新话题）、invite（邀约）、care（具体关心行动）、repair（沟通修复）、pause（暂缓或保护边界）。',
     'title 最多 50 字，summary 最多 200 字，reason 最多 260 字。每条必须引用 1～4 个 evidenceSources 中实际存在且与建议相关的编号；不得编造编号、引文、日期或人物。证据不足时返回空 actions，并在 emptyReason 用不超过 280 字解释缺少什么资料。',
@@ -48,12 +58,27 @@ function parseDailyActions(text, context = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.actions) || payload.actions.length > 2) {
     return invalid('需要零至两条行动');
   }
-  const resting = payload.resting === true;
+
+  // 节奏：和内容同一次判出来。字段缺省时按「该生成、天数未知」处理，尽量不因为少了几个字段就整批作废。
+  const shouldGenerate = payload.shouldGenerate === false ? false : true;
+  const intervalDays = Number.isFinite(Number(payload.intervalDays)) && Number(payload.intervalDays) > 0
+    ? Math.round(Number(payload.intervalDays))
+    : null;
+  const cadenceReason = typeof payload.cadenceReason === 'string' ? payload.cadenceReason.trim().slice(0, 280) : '';
+  const drivers = Array.isArray(payload.drivers)
+    ? payload.drivers.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 60)).slice(0, 4)
+    : [];
+  const cadence = { shouldGenerate, intervalDays, cadenceReason, drivers };
+
+  const resting = payload.resting === true || shouldGenerate === false;
   if (resting && payload.actions.length) return invalid('休息状态不应同时给出行动');
   if (!payload.actions.length) {
-    if (!validText(payload.emptyReason, 280)) return invalid('资料不足时需说明原因');
-    const empty = { ok: true, actions: [], emptyReason: payload.emptyReason.trim() };
-    return resting ? { ...empty, resting: true } : empty;
+    // 休息时优先用节奏理由兜底，两份都空才算无效
+    const reason = typeof payload.emptyReason === 'string' && payload.emptyReason.trim()
+      ? payload.emptyReason.trim()
+      : cadenceReason;
+    if (!reason) return invalid('资料不足时需说明原因');
+    return { ok: true, actions: [], emptyReason: reason, ...cadence, resting: resting || undefined };
   }
   const sources = new Map((Array.isArray(context.evidenceSources) ? context.evidenceSources : []).map(source => [source.id, source]));
   const seenTitles = new Set();
@@ -77,7 +102,7 @@ function parseDailyActions(text, context = {}) {
       evidence: action.evidenceIds.map(id => ({ ...sources.get(id) }))
     });
   }
-  return { ok: true, actions, emptyReason: '' };
+  return { ok: true, actions, emptyReason: '', ...cadence };
 }
 
 module.exports = { STRATEGY_RULES, buildDailyActionsPrompt, parseDailyActions };

@@ -17,6 +17,13 @@ function enrich(item) {
   return { ...item, contactExists: !!contact, messageCount: contact?.messages || recent.length || 0, lastMessageAt };
 }
 
+// 群不是「人」。它可以是聊天记录、是认识人的地方，但不是情感大师要谈的对象。
+const GROUP_SUBJECT_MESSAGE = '群聊不能作为关系档案的对象，请选择群里的某个人。';
+function isGroupSubject(name) {
+  const member = chatDb.getMember(String(name || '').trim());
+  return !!member && member.kind === 'group';
+}
+
 function home() {
   const state = relationships.list();
   const items = state.relationships.map(enrich);
@@ -41,9 +48,38 @@ function home() {
 
 module.exports = (router, ctx) => {
   router.get('/api/romance/home', (req, res) => ctx.json(res, 200, home()));
+  // 关系页面左侧的「群聊」分区：群不是人，单独列，不和联系人混在一起。
+  router.get('/api/romance/groups', (req, res) => {
+    const groups = chatDb.listGroups();
+    return ctx.json(res, 200, { groups });
+  });
+  // 把群里的一个人加为联系人（只升级 kind，不新建数据）
+  router.post('/api/romance/groups/:name/members/:member', (req, res, c, params) => {
+    const target = chatDb.getMember(String(params.member || '').trim());
+    if (!target) return ctx.json(res, 404, { ok: false, error: '这个人不在这个群里。' });
+    const member = chatDb.promoteContact(target.name);
+    return ctx.json(res, member ? 200 : 404, member ? { ok: true, member } : { ok: false, error: '加入失败，请刷新后重试。' });
+  });
+  // 群详情：成员列表 + 最近发言。成员各自仍是联系人，点进去就是那个人的档案。
+  router.get('/api/romance/groups/:name', (req, res, c, params) => {
+    const name = String(params.name || '').trim();
+    const group = chatDb.getMember(name);
+    if (!group || group.kind !== 'group') return ctx.json(res, 404, { error: '这个群聊不存在，请刷新后重试。' });
+    const context = chatDb.contactContext(name, { limit: 40, hotOnly: false });
+    const members = chatDb.listGroupMembers(name);
+    return ctx.json(res, 200, {
+      name: group.name,
+      messages: group.messages,
+      memberCount: members.length,
+      members,
+      recentMessages: context?.recentMessages || [],
+      messageCoverage: context?.messageCoverage || null
+    });
+  });
   router.get('/api/romance/coach/:id', (req, res, c, params) => {
     const item = relationships.get(params.id);
     if (!item) return ctx.json(res, 404, { error: '这段关系不存在，请重新选择。' });
+    if (isGroupSubject(item.contactName)) return ctx.json(res, 400, { error: GROUP_SUBJECT_MESSAGE });
     return ctx.json(res, 200, { messages: coach.history(item.contactName) });
   });
   router.post('/api/romance/coach/chat', async (req, res) => {
@@ -52,6 +88,7 @@ module.exports = (router, ctx) => {
     catch { return ctx.json(res, 400, { error: '消息格式无效。' }); }
     const item = relationships.get(String(body.relationshipId || ''));
     if (!item) return ctx.json(res, 404, { error: '请先选择一段关系。' });
+    if (isGroupSubject(item.contactName)) return ctx.json(res, 400, { error: GROUP_SUBJECT_MESSAGE });
     const message = String(body.message || '').trim();
     if (!message || message.length > 12000) return ctx.json(res, 400, { error: '请输入 1 至 12000 字的问题。' });
     const contact = chatDb.getMember(item.contactName);
@@ -72,6 +109,7 @@ module.exports = (router, ctx) => {
     }
     const contact = chatDb.getMember(String(body.contactName || '').trim());
     if (!contact) return ctx.json(res, 400, { ok: false, error: '请选择联系人或填写新联系人姓名' });
+    if (contact.kind === 'group') return ctx.json(res, 400, { ok: false, error: GROUP_SUBJECT_MESSAGE });
     const item = relationships.create(body);
     return ctx.json(res, item ? 201 : 400, item ? { ok: true, relationship: enrich(item) } : { ok: false, error: '关系信息不完整' });
   });
@@ -82,6 +120,7 @@ module.exports = (router, ctx) => {
       body.contactName = String(body.newContactName).trim();
     }
     if (body.contactName && !chatDb.getMember(String(body.contactName).trim())) return ctx.json(res, 400, { ok: false, error: '联系人不存在' });
+    if (body.contactName && isGroupSubject(body.contactName)) return ctx.json(res, 400, { ok: false, error: GROUP_SUBJECT_MESSAGE });
     const item = relationships.update(params.id, body);
     return ctx.json(res, item ? 200 : 404, item ? { ok: true, relationship: enrich(item) } : { ok: false, error: '关系不存在或信息不完整' });
   });
@@ -97,6 +136,7 @@ module.exports = (router, ctx) => {
     let body = {}; try { body = JSON.parse((await ctx.readBody(req)) || '{}'); } catch {}
     const item = relationships.get(String(body.relationshipId || ''));
     if (!item) return ctx.json(res, 404, { ok: false, error: '请先选择关系' });
+    if (isGroupSubject(item.contactName)) return ctx.json(res, 400, { ok: false, error: GROUP_SUBJECT_MESSAGE });
     const contact = chatDb.getMember(item.contactName);
     if (!contact) return ctx.json(res, 400, { ok: false, error: '关系关联的联系人不存在' });
     const context = chatDb.contactContext(item.contactName, { limit: 80, hotOnly: false });

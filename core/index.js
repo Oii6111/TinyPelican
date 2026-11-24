@@ -260,14 +260,19 @@ async function main() {
 
   const watcher = new ClipboardWatcher({
     config: cfg,
-    onBatch: ({ msgs, allMsgs, contact, targetWindow, repeat = false, media = null }) => {
+    onBatch: ({ msgs, allMsgs, contact, target, targetWindow, repeat = false, media = null }) => {
       // repeat = 同一段聊天又被复制了一次（内容早已归档）。此时不重复归档、不发“已录入”通知，
       // 但仍要重新给建议：用户再复制一次，意思就是「再给我建议」。
-      const hadContact = contact ? !!chatDb.getMember(contact) : true;
+      // 群聊有自己的实体（kind='group'），私聊仍是联系人；老调用方只给 contact 时按私聊处理。
+      const subject = target || (contact
+        ? { kind: 'contact', name: contact, displayName: contact, members: [] }
+        : { kind: 'unknown', name: '', displayName: '', members: [] });
+      const isGroup = subject.kind === 'group';
+      const hadContact = isGroup || !subject.name ? true : !!chatDb.getMember(subject.name);
       // 带附件时要先落盘、生成描述（异步），所以整条链路走 Promise；
       // 附件描述只在首次导入生成，之后 agent 回读直接读库里的文字。
       const archiving = (!repeat && media)
-        ? ingestCapturedBatch(msgs, contact, { media, allMsgs, config: cfg }).then((result) => {
+        ? ingestCapturedBatch(msgs, subject, { media, allMsgs, config: cfg }).then((result) => {
           if (result.visionUnsupported) {
             log('warn', 'capture', '当前模型不支持视觉，图片只按元数据记录');
             notifyUser({
@@ -279,18 +284,29 @@ async function main() {
           }
           return result;
         })
-        : Promise.resolve({ added: repeat ? 0 : ingestMessages(msgs, contact) });
+        : Promise.resolve({
+          // 重复复制同一段聊天：消息不新增，但仍然走一遍归属——
+          // 会话名可能这次才读到（上次截到空白），备注要能补上
+          added: ingestMessages(repeat ? [] : msgs, subject)
+        });
 
       archiving.then(({ added }) => {
         if (!added) return;
         triggerIntent();
-        const newContactText = !hadContact && contact ? `\n识别到新联系人「${contact}」，请在联系人页面补充备注和描述。` : '';
-        notifyUser({ event: 'captureComplete', config: cfg, title: '聊天记录已录入', message: `已录入 ${added} 条聊天记录${contact ? `，联系人：${contact}` : ''}。${newContactText}` })
+        const where = isGroup
+          ? `，群聊：${subject.displayName || subject.name}`
+          : (subject.name ? `，联系人：${subject.name}` : '');
+        const newContactText = !isGroup && !hadContact && subject.name
+          ? `\n识别到新联系人「${subject.name}」，请在联系人页面补充备注和描述。` : '';
+        const groupText = isGroup && subject.members.length
+          ? `\n本批识别到 ${subject.members.length} 位发言人，已挂到这个群下面。` : '';
+        notifyUser({ event: 'captureComplete', config: cfg, title: isGroup ? '群聊记录已录入' : '聊天记录已录入',
+          message: `已录入 ${added} 条聊天记录${where}。${newContactText}${groupText}` })
           .catch((e) => log('warn', 'capture', '录入完成通知失败：' + String((e && e.message) || e)));
       }).catch((e) => log('error', 'capture', '归档失败：' + String((e && e.message) || e)))
         .finally(() => {
-          // 回复建议：先归档再生成，失败不影响归档
-          generateReplySuggestions({ contact, targetWindow, config: cfg })
+          // 回复建议：先归档再生成，失败不影响归档。群聊没有单一对象，不生成回复建议。
+          generateReplySuggestions({ contact: isGroup ? '' : subject.name, targetWindow, config: cfg })
             .catch((e) => log('warn', 'reply', '回复建议生成失败：' + String((e && e.message) || e)));
         });
     }
