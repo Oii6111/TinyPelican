@@ -194,7 +194,7 @@ export function memoryPanel(contact, { collapsed: initialCollapsed = false, onCo
       updateStatus(profileStatus, profileJob?.status === 'failed' ? '失败' : active(profileJob) ? '生成中' : applying ? '载入中' : hasProfile ? '已保存' : '未生成', profileJob?.status === 'failed' ? 'error' : active(profileJob) || applying ? 'pending' : hasProfile ? 'complete' : '');
       profileEmptyTitle.textContent = active(profileJob) ? '正在分析聊天记录' : applying ? '正在载入画像更新' : '暂无画像信息';
       profileEmptyDescription.textContent = active(profileJob) || applying ? '分析完成后自动保存并显示，无需确认' : '可手动编辑，或分析聊天记录生成画像';
-      state.textContent = jobs.filter((job) => active(job) || job.status === 'failed' || job.intentId).map((job) => `${job.kind === 'summary' ? '总结' : '画像'}：${{ pending: '排队中', running: '生成中', idle: job.intentId ? job.intentStatus === 'confirmed' ? '已自动更新' : job.intentStatus === 'rejected' ? '未采用' : '正在自动载入' : '处理完成', failed: '失败，可点击重试' }[job.status] || job.status}${job.remaining ? ` · 待处理 ${job.remaining} 条` : ''}${job.error ? ' · ' + job.error : ''}`).join('\n');
+      state.textContent = jobs.filter((job) => active(job) || job.status === 'failed' || job.intentId).map((job) => `${job.kind === 'summary' ? '总结' : '画像'}：${{ pending: job.error ? '已暂停' : '排队中', running: '生成中', idle: job.intentId ? job.intentStatus === 'confirmed' ? '已自动更新' : job.intentStatus === 'rejected' ? '未采用' : '正在自动载入' : '处理完成', failed: '失败，可点击重试' }[job.status] || job.status}${job.remaining ? ` · 待处理 ${job.remaining} 条` : ''}${job.error ? ' · ' + job.error : ''}`).join('\n');
       const appliedId = profileJob?.intentStatus === 'confirmed' ? profileJob.intentId : '';
       if (appliedId && announced && announced !== appliedId) toast('联系人画像已自动更新');
       announced = appliedId || announced || 'loaded';
