@@ -36,6 +36,22 @@ public static class XTHClipboard {
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+    // 窗口类名/标题不需要任何进程权限就能读：进程名取不到时（提权进程、受保护进程）
+    // 还能靠它们认出这是不是微信窗口。
+    public static string ClassNameOf(IntPtr hWnd) {
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(256);
+        GetClassName(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    public static string TitleOf(IntPtr hWnd) {
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(512);
+        GetWindowText(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
 
     public static uint GetForegroundPid() {
         uint pid = 0;
@@ -143,10 +159,35 @@ while ($true) {
         }
         if ($procId -gt 0) {
             # 取进程名：Get-Process 最稳；拿不到时退回 .NET（个别受保护进程前者会抛错），
-            # 还拿不到才用占位符 '-'。别让一次失败把整条窗口信息丢成「未知」。
+            # 再不行退回 CIM（微信这类提权进程，前两条都会「拒绝访问」）。
             try { $pname = (Get-Process -Id $procId).ProcessName } catch {
-                try { $pname = [System.Diagnostics.Process]::GetProcessById($procId).ProcessName } catch {}
+                try { $pname = [System.Diagnostics.Process]::GetProcessById($procId).ProcessName } catch {
+                    try { $pname = [string](Get-CimInstance Win32_Process -Filter "ProcessId = $procId" -ErrorAction Stop).Name } catch {}
+                    if ($pname) { $pname = $pname -replace '\.exe$', '' }
+                }
             }
+        }
+        if (-not $pname) { $pname = '' }
+        # 进程名彻底取不到时，用窗口类名 + 标题兜底：这两样不需要进程权限。
+        # 微信 4.x 主窗口是 Qt 窗口（类名 Qt…QWindowIcon、标题恒为「微信」），
+        # 3.x 是 WeChatMainWndForPC / mmui::MainWindow。只认「类名 + 标题」都对得上的，
+        # 宁可漏认也不要从聊天记录窗口里读出假的会话名。
+        if (-not $pname -and $handle -ne 0) {
+            try {
+                if ([XTHClipboard]::IsWindow($handlePtr)) {
+                    $wclass = [XTHClipboard]::ClassNameOf($handlePtr)
+                    $wtitle = [XTHClipboard]::TitleOf($handlePtr)
+                    $classOk = $wclass -match '^(?:Qt\d+QWindowIcon|mmui::MainWindow|WeChatMainWndForPC|WeChatMainWnd)$'
+                    # 「微信」用字符码拼，不写成中文字面量：这个文件要是被存成无 BOM 的 UTF-8，
+                    # PowerShell 5.1 会按 ANSI 解码，中文字面量的比较就永远为假。
+                    $wxTitle = [string][char]0x5FAE + [char]0x4FE1
+                    $titleOk = ($wtitle -eq $wxTitle) -or ($wtitle -match '^(?:WeChat|Weixin)$')
+                    # 标题读不到是常态：本进程完整性级别低于提权运行的微信时，读窗口标题会被
+                    # UIPI 拦掉（类名不受影响）。标题为空时按「类名可信」处理，宁可让类名兜底，
+                    # 也不要在这种机器上把会话标题功能整个废掉。
+                    if ($classOk -and ($titleOk -or -not $wtitle)) { $pname = 'Weixin' }
+                }
+            } catch {}
         }
         if (-not $pname) { $pname = '-' }
         # 协议是按空格分列的：进程名里的空格会顶歪后面所有字段（"DeepSeek Harness" 会让整帧解析失败），

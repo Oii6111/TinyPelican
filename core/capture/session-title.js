@@ -12,11 +12,12 @@
 'use strict';
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { chatCompletion } = require('../engine/client');
 const { visionTarget } = require('../memory/attachment-describe');
+const { getPaths } = require('../lib/paths');
+const { powershellEnv } = require('../lib/startup');
 const { log } = require('../lib/log');
 
 const SCRIPT = path.join(__dirname, 'shot-window-strip.ps1');
@@ -35,21 +36,34 @@ const TITLE_PROMPT = [
   '4) 不要描述截图里的其他内容。'
 ].join('\n');
 
+// 截图临时文件放数据目录下的 tmp/：不依赖 %TEMP%（部分机器上不可写），
+// 而且跟着数据目录走，不会散落在系统盘。
+function stripPath() {
+  return path.join(getPaths().dataDir, 'tmp', `strip-${process.pid}-${Date.now()}.png`);
+}
+
 // 截窗口顶部一条。任何失败都返回 null——这只影响归属精度，不该挡住入库。
 function captureStrip(handle, { stripHeight = DEFAULT_STRIP_HEIGHT, timeoutMs = 8000 } = {}) {
   return new Promise((resolve) => {
     const id = Number(handle);
     if (!Number.isFinite(id) || id <= 0) return resolve(null);
-    const out = path.join(os.tmpdir(), `tinypelican-strip-${process.pid}-${Date.now()}.png`);
+    // 截图落在数据目录里，不用 os.tmpdir()：%TEMP% 在部分企业机/考试客户端上不可写，
+    // 那时截图会静默失败，会话名永远读不到。数据目录一定是可写的（数据库就在那儿）。
+    const out = stripPath();
+    fs.mkdirSync(path.dirname(out), { recursive: true });
     const ps = process.platform === 'win32' ? 'powershell.exe' : '';
     if (!ps) return resolve(null);
     execFile(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT,
       '-Handle', String(id), '-Out', out, '-StripHeight', String(stripHeight)],
-    { timeout: timeoutMs, windowsHide: true }, (error, stdout) => {
+    { timeout: timeoutMs, windowsHide: true, env: powershellEnv() }, (error, stdout) => {
       try {
         const ok = !error && /^OK /m.test(String(stdout || ''));
         if (!ok) {
-          log('warn', 'capture', '截取标题条失败：' + String((error && error.message) || stdout || '').slice(0, 200));
+          // stderr/stdout 都带上：截图失败的原因五花八门（窗口最小化、DPI、权限），
+          // 只留一句 "Command failed" 根本没法查。
+          const detail = [error && error.message, error && error.code, error && error.killed ? 'killed' : '', error && error.signal, error && error.stderr, error && error.stdout]
+            .map((part) => String(part || '').trim()).filter(Boolean).join(' | ');
+          log('warn', 'capture', '截取标题条失败：' + detail.slice(0, 400));
           try { fs.unlinkSync(out); } catch {}
           return resolve(null);
         }

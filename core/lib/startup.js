@@ -44,6 +44,37 @@ function selectWritableDirectory(candidates, { label = '数据目录', filesyste
   throw new Error(`${label}不可写，请指定有写入权限的目录。\n${failures.join('\n')}`);
 }
 
+// %TEMP% 不可写的机器不少：企业管控、考试客户端、受限账户、容器里都可能遇到。
+// 它坏了以后的表现完全指不到根因——PowerShell 的 Add-Type 会说「访问被拒绝」，
+// SQLite 的语句日志会说「unable to open database file」。所以在启动时就把它换到
+// 数据目录下的可写临时目录，所有子进程（PowerShell 截图、传感器、导入）一起受益。
+function ensureTempDirectory({ env = process.env, directory, filesystem = fs, warn = console.warn } = {}) {
+  const candidates = [...new Set([env.TEMP, env.TMP].filter(Boolean).map(item => path.resolve(item)))];
+  for (const candidate of candidates) {
+    try {
+      ensureWritableDirectory(candidate, filesystem);
+      return candidate;
+    } catch {}
+  }
+  const fallback = path.join(directory, 'tmp', 'sys-temp');
+  filesystem.mkdirSync(fallback, { recursive: true });
+  ensureWritableDirectory(fallback, filesystem);
+  env.TEMP = fallback;
+  env.TMP = fallback;
+  warn(`[启动] 系统临时目录不可写，已改用 ${fallback}`);
+  return fallback;
+}
+
+// 给 PowerShell 子进程用的环境：强制指定一个可写的 TEMP/TMP。
+// PowerShell 的 Add-Type 要先把 C# 编译到临时目录，%TEMP% 不可写时只会报
+// 「对路径 …\Temp\xxxx.tmp 的访问被拒绝」，完全看不出是临时目录的问题。
+function powershellEnv(env = process.env) {
+  const base = env.XIAOTIHU_DATA_DIR || projectRoot();
+  const directory = path.join(base, 'tmp', 'sys-temp');
+  fs.mkdirSync(directory, { recursive: true });
+  return { ...env, TEMP: directory, TMP: directory };
+}
+
 function initializeRuntime({ root = projectRoot(), env = process.env, filesystem = fs, home = os.homedir(), packaged = false, warn = console.warn } = {}) {
   assertNodeVersion();
   const explicit = env.XIAOTIHU_DATA_DIR;
@@ -72,10 +103,11 @@ function initializeRuntime({ root = projectRoot(), env = process.env, filesystem
   }
   env.DSH_HOME = env.XIAOTIHU_DSH_HOME;
   selectWritableDirectory([env.DSH_HOME], { filesystem, label: 'DSH_HOME' });
-  return { dataDir: directory, config, dshHome: env.DSH_HOME };
+  const tempDir = ensureTempDirectory({ env, directory, filesystem, warn });
+  return { dataDir: directory, config, dshHome: env.DSH_HOME, tempDir };
 }
 
-module.exports = { MIN_NODE, assertNodeVersion, workspaceId, userDirectories, ensureWritableDirectory, selectWritableDirectory, initializeRuntime };
+module.exports = { MIN_NODE, assertNodeVersion, workspaceId, userDirectories, ensureWritableDirectory, selectWritableDirectory, ensureTempDirectory, powershellEnv, initializeRuntime };
 
 if (require.main === module) {
   try {

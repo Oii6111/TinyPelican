@@ -17,6 +17,11 @@ const db = new DatabaseSync(dbPath);
 let syncStamp = '';
 db.exec(`
   PRAGMA journal_mode = WAL;
+  -- 临时表/语句日志放内存：多行插入（含 FTS5 与触发器）需要语句日志，
+  -- 默认会落在 %TEMP%。企业机、考试客户端、被安全策略托管的机器上临时目录
+  -- 可能不可写，那时 SQLite 只会抛一句 "unable to open database file"，
+  -- 表现成整个导入静默失败。库本身很小，放内存没有任何代价。
+  PRAGMA temp_store = MEMORY;
   CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS member (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -551,8 +556,17 @@ function ingestMessages(name, items = [], { kind = 'contact', remark = '' } = {}
           continue;
         }
       } else if (cold.has(message, externalId ? hash : '')) continue;
-      const result = insert.run(member.id, message.name, message.ts, message.type, message.content, hash,
-        externalId ? 'aiworks' : '', owner, externalId || null, archive.messageTime(message.ts));
+      let result;
+      try {
+        result = insert.run(member.id, message.name, message.ts, message.type, message.content, hash,
+          externalId ? 'aiworks' : '', owner, externalId || null, archive.messageTime(message.ts));
+      } catch (error) {
+        // node:sqlite 只会给一句 "unable to open database file"。把库路径、扩展错误码和
+        // 临时目录带上——这类失败十有八九是 %TEMP% 不可写导致语句日志建不出来，
+        // 光看那句话根本判断不出来。
+        error.message = `${error.message} [db=${dbPath} errcode=${error && error.errcode !== undefined ? error.errcode : '-'} temp=${process.env.TEMP || process.env.TMP || '-'}]`;
+        throw error;
+      }
       if (!result.changes && owner != null) confirmOwner.run(owner, hash);
       added += Number(result.changes || 0);
       const files = Array.isArray(item.attachments) ? item.attachments : [];

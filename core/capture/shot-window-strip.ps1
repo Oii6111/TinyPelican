@@ -47,9 +47,8 @@ $sg.DrawImage($full, $src, $src, [System.Drawing.GraphicsUnit]::Pixel)
 $sg.Dispose()
 $full.Dispose()
 
-# PrintWindow on a covered / minimized Qt window often returns a flat color.
-# Feeding that to the model wastes a vision call, so reject it at the source:
-# sample the strip and check the luminance spread.
+# PrintWindow 对被别的窗口挡住 / 最小化的 Qt 窗口经常返回一片纯色。
+# 那种图交给模型只会浪费一次调用，所以在源头上判掉：采样后看亮度方差。
 $stepX = [Math]::Max(1, [int]($w / 60))
 $stepY = [Math]::Max(1, [int]($stripH / 12))
 $sum = 0.0; $count = 0; $values = New-Object System.Collections.Generic.List[double]

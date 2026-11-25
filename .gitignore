@@ -5,6 +5,11 @@ dist/
 release/
 *.tgz
 
+# 本地缓存与附件字节（聊天图片/视频落在这里，不入库）
+.cache/
+.pnpm-store/
+/media/
+
 # DSH 本地运行目录（会话/凭据/生成 profile 不入库）
 agent/dsh-home/
 
