@@ -1,0 +1,137 @@
+/* ---------- 首页 ---------- */
+.home-dashboard { max-width: 1180px; margin: 0 auto; display: grid; gap: 18px; padding-bottom: 24px; }
+/* 下面很多容器自己带 display，hidden 属性必须仍然能把它们藏起来 */
+.home-dashboard [hidden] { display: none !important; }
+
+/* 顶部：问候 + 日期 + 概览 */
+.home-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; }
+.home-header-copy { display: grid; gap: 2px; min-width: 0; }
+.home-hello { margin: 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; letter-spacing: -.01em; }
+.home-date { color: var(--text-2); font-size: 13px; }
+.home-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-pill {
+  display: inline-flex; align-items: baseline; gap: 6px; min-height: 34px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer;
+}
+.home-pill:hover { border-color: var(--accent); color: var(--accent-text); }
+.home-pill-value { color: var(--text); font-size: 15px; font-weight: 700; }
+.home-pill.is-zero .home-pill-value { color: var(--text-3); font-weight: 600; }
+
+/* 引导区：沿用原来的暖色卡片和排布——标题一行、功能标签一行、导入设置一张白卡 */
+.home-guide { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 22px; background: linear-gradient(135deg, var(--accent-soft), var(--surface) 62%); }
+.home-guide-main { display: grid; gap: 14px; }
+.home-guide-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.home-guide-heading { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.home-guide-side { display: flex; align-items: center; gap: 6px 10px; }
+.home-capabilities { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.home-capabilities-label { flex: none; margin-right: 3px; color: var(--text-2); font-size: 13px; white-space: nowrap; }
+/* 标签等分这一行的剩余宽度：宽屏时一行铺满，窄到放不下才换行 */
+.home-capability-tag {
+  display: inline-flex; align-items: center; justify-content: center; flex: 1 1 auto; max-width: 140px;
+  min-height: 34px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+/* 监听状态放在标题行右侧，样式跟原来右上角的日期胶囊一致 */
+.home-capture-status {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--text-2); font-size: 13px; white-space: nowrap;
+}
+.home-capture-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.home-capture-status[data-on="true"]::before { background: var(--green); }
+.home-capture-status[data-on="false"] { color: var(--accent-text); }
+
+.home-steps { display: none; margin: 0; padding: 0; list-style: none; counter-reset: home-step; }
+.home-guide.is-onboarding .home-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+/* 新用户的表单本来就一直展开，不需要「收起设置」 */
+.home-guide.is-onboarding .home-capture-toggle { display: none; }
+.home-steps li {
+  counter-increment: home-step; display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 13px;
+}
+.home-steps li::before {
+  content: counter(home-step); display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--accent); color: var(--text); font-size: 12px; font-weight: 700;
+}
+@media (max-width: 720px) { .home-guide.is-onboarding .home-steps { grid-template-columns: minmax(0, 1fr); } }
+
+/* 导入设置表单（capture-entry 的紧凑形态） */
+.home-quick-action { padding: 20px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; background: var(--accent-soft); border: 1px solid var(--border); border-radius: 18px; }
+.home-quick-copy p { color: var(--text-2); margin: 8px 0; }
+.home-quick-form { display: grid; gap: 10px; }
+.home-quick-form > label:not(.home-feature-row) { display: grid; gap: 5px; }
+.home-feature-row { display: flex; gap: 8px; align-items: center; }
+.home-feature-row span { margin-inline-start: auto; color: var(--text-2); font-size: 13px; }
+.home-quick-hint { color: var(--text-2); font-size: 13px; margin: 0; }
+.home-quick-hint:empty { display: none; }
+.home-quick-form .btn { justify-self: start; }
+
+/* 白底、无边框，和原来一样一行放下；开关后的「已开启」小字收起来，状态看标题行右侧 */
+.home-guide .home-quick-action { background: var(--surface); border-color: transparent; box-shadow: none; }
+.home-quick-compact { padding: 12px 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.home-quick-compact .home-quick-form { grid-template-columns: auto auto minmax(180px, 1fr) auto; align-items: center; }
+.home-quick-compact .home-quick-form > label:not(.home-feature-row) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.home-quick-compact .home-feature-row { gap: 6px; }
+.home-quick-compact .home-feature-row span { display: none; }
+@media (max-width: 860px) { .home-quick-compact .home-quick-form { grid-template-columns: minmax(0, 1fr); } }
+
+.home-note { margin: 0; color: var(--text-2); font-size: 13px; }
+
+.home-content:not([hidden]) { display: grid; gap: 16px; min-width: 0; }
+.home-lower { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .home-lower { grid-template-columns: minmax(0, 1fr); } }
+
+.home-panel { min-width: 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.home-section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px; }
+.home-section-heading h2 { margin: 0 auto 0 0; font-size: 16px; }
+.home-empty { display: grid; gap: 4px; padding: 14px 0 6px; color: var(--text-2); font-size: 13px; }
+.home-empty p { margin: 0; }
+
+/* 近期安排 */
+/* 行宽顶到面板两侧：分隔线是直的，不会跟着圆角弯下来 */
+.home-schedule {
+  display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center;
+  width: calc(100% + 36px); margin: 0 -18px; padding: 10px 18px;
+  border: 0; border-top: 1px solid var(--border);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.home-schedule:hover { background: var(--surface-2); }
+.home-schedule-when { display: grid; gap: 1px; }
+.home-schedule-when strong { font-size: 13px; }
+.home-schedule-when span { color: var(--text-2); font-size: 12px; }
+.home-schedule.is-today .home-schedule-when strong { color: var(--accent-text); }
+.home-schedule-copy { display: grid; gap: 1px; min-width: 0; }
+.home-schedule-copy strong, .home-schedule-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-schedule-copy span { color: var(--text-2); font-size: 12px; }
+
+/* 最近联系 */
+.home-recent { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
+.home-recent:first-child { border-top: 0; }
+.home-recent-name {
+  display: grid; gap: 1px; flex: 1; min-width: 0; padding: 6px 8px; margin: 0 0 0 -8px;
+  border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.home-recent-name:hover { background: var(--surface-2); }
+.home-recent-name strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-recent-name span { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 快捷工具 */
+.home-tools { display: grid; gap: 12px; }
+.home-tools-pick { display: flex; align-items: center; gap: 10px; }
+.home-tools-pick span { color: var(--text-2); font-size: 13px; white-space: nowrap; }
+.home-tools-pick .select { flex: 1; min-width: 0; max-width: 320px; }
+.home-tools-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.home-tool {
+  display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.home-tool:hover { border-color: var(--accent); background: var(--accent-soft); }
+.home-tool strong { font-size: 14px; }
+.home-tool span { color: var(--text-2); font-size: 12px; }
+@media (max-width: 720px) { .home-tools-shortcuts { grid-template-columns: minmax(0, 1fr); } }
+
+/* 其他导入方式 */
+.home-imports { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 2px 2px 0; }
+.home-imports-label { margin-right: 4px; color: var(--text-2); font-size: 13px; }

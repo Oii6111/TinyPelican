@@ -96,10 +96,10 @@ function setCookieHeader(res, cookie) {
 }
 
 // 用令牌换 cookie
-async function exchangeToken(base, token) {
+async function exchangeToken(base, token, signal) {
   const url = `${normalizeBase(base)}/?token=${encodeURIComponent(token)}`;
   try {
-    const res = await fetch(url, { redirect: 'manual' });
+    const res = await fetch(url, { redirect: 'manual', signal });
     const cookie = setCookieHeader(res, cookieFor(base));
     if (cookie) {
       rememberCookie(base, cookie);
@@ -115,14 +115,14 @@ async function exchangeToken(base, token) {
 }
 
 // 取一个可用于请求的 cookie：本地缓存优先，没有就用令牌换一次
-async function ensureCookie({ base, config = null, force = false } = {}) {
+async function ensureCookie({ base, config = null, force = false, signal } = {}) {
   if (!force) {
     const cached = cookieFor(base);
     if (cached) return cached;
   }
   const token = launchTokens.get(normalizeBase(base)) || tokenFromConfig(config);
   if (!token) return '';
-  return exchangeToken(base, token);
+  return exchangeToken(base, token, signal);
 }
 
 // 鉴权失败时给用户看得懂的指引

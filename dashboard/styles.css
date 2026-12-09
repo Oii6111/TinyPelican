@@ -131,14 +131,17 @@ body {
 .nav-item.active { background: #fff3d6; color: #76531a; font-weight: 650; }
 .nav-item.active .nav-icon { color: #76531a; }
 .chat-nav-group { display: flex; flex-direction: column; flex-shrink: 0; min-width: 0; min-height: 0; }
-.chat-nav-group.open { flex: 1 0 280px; }
+.lower-nav { display: flex; flex-direction: column; gap: 6px; }
+.lower-nav[hidden] { display: none; }
+.nav.chat-expanded { overflow: hidden; }
+.chat-nav-group.open { flex: 1 1 0; }
 .chat-nav-toggle { width: 100%; }
 .chat-nav-toggle .caret { margin-left: auto; display: flex; transition: transform .18s; }
 .chat-nav-toggle .caret svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .chat-nav-group.open .caret { transform: rotate(90deg); }
-.chat-sidebar-panel { position: relative; flex: 1; min-width: 0; min-height: 200px; margin: 4px 0 8px; }
+.chat-sidebar-panel { position: relative; flex: 1; min-width: 0; min-height: 0; margin: 4px 0 8px; }
 .chat-sidebar-panel[hidden] { display: none; }
-#dsh-sidebar-host { display: block; width: 100%; min-width: 0; height: 100%; min-height: 200px; }
+#dsh-sidebar-host { display: block; width: 100%; min-width: 0; height: 100%; min-height: 0; }
 .chat-sidebar-status { padding: 14px 22px; font-size: 12px; color: var(--text-3); }
 .chat-sidebar-status[hidden] { display: none; }
 .nav-sub { padding-left: 39px; }
@@ -423,6 +426,7 @@ body {
 .channel-art-slack { background-image: url('/assets/channels/icons/slack.png'); background-size: 100% 100%; }
 .channel-art-feishu { background-image: url('/assets/channels/icons/feishu.png'); background-size: 100% 100%; }
 .channel-art-wechat { background-image: url('/assets/channels/icons/wechat.png'); background-size: 100% 100%; }
+.channel-art-aiworks { background-color: #edf5ef; border-color: #cfe1d3; color: #356344; font-size: 11px; font-weight: 700; }
 .channel-index-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .channel-index-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .channel-index-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 11px; }
@@ -441,6 +445,7 @@ body {
 .channel-detail-icon.channel-art-slack { background-image: url('/assets/channels/icons/slack.png'); background-size: 100% 100%; }
 .channel-detail-icon.channel-art-feishu { background-image: url('/assets/channels/icons/feishu.png'); background-size: 100% 100%; }
 .channel-detail-icon.channel-art-wechat { background-image: url('/assets/channels/icons/wechat.png'); background-size: 100% 100%; }
+.channel-detail-icon.channel-art-aiworks { background-color: #edf5ef; border-color: #cfe1d3; color: #356344; font-size: 14px; }
 .channel-detail-title h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
 .channel-detail-title p { margin: 2px 0 0; color: var(--text-3); font-size: 12px; }
 .channel-detail-status { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
@@ -500,10 +505,33 @@ body {
 .email-tab.active { color: var(--accent-text); font-weight: 650; }
 .email-tab.active::after { content: ''; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--accent); }
 .email-pane[hidden] { display: none; }
+.email-inbox-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.email-inbox-head-actions { display: flex; align-items: center; gap: 10px; }
+.email-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
+.email-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.email-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.email-list { display: grid; }
+.email-item { border-top: 1px solid var(--border); }
+.email-item-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 4px; cursor: pointer; list-style: none; }
+.email-item-summary::-webkit-details-marker { display: none; }
+.email-item-head { display: grid; min-width: 0; }
+.email-item-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.email-item-from, .email-item-time { color: var(--text-2); font-size: 12px; }
+.email-item-summary-text { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.email-item-time { white-space: nowrap; }
+.email-item-detail { padding: 4px 4px 16px 4px; }
+.email-compose-head { margin-bottom: 8px; }
+.email-compose-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.email-compose-textarea { min-height: 180px; }
+.email-compose-html { margin-bottom: 16px; }
+.email-compose-html summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-bottom: 8px; }
+.email-compose-footer { display: flex; align-items: center; gap: 12px; }
 .email-memory-item > summary { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; cursor: pointer; }
 .email-memory-body { white-space: pre-wrap; max-height: 420px; overflow: auto; margin-top: 10px; line-height: 1.6; }
 .email-memory-rich { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; overflow: auto; }
 .email-memory-frame { display: block; width: 100%; height: 480px; border: 0; background: #fff; }
+@media (max-width: 640px) { .email-compose-grid { grid-template-columns: minmax(0, 1fr); } .email-item-summary { grid-template-columns: auto minmax(0, 1fr); } .email-item-time { grid-column: 2; } }
 .contact-email-list { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
 .contact-email-list .row { margin: 0; }
 .email-intent-source { border-left: 3px solid var(--accent); padding-left: 8px; }
@@ -1901,6 +1929,7 @@ body {
 .wechat-msg-body { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .wechat-msg-row.outgoing .wechat-msg-body { align-items: flex-end; }
 .wechat-msg-body time { color: var(--text-3); font-size: 11px; margin-bottom: 4px; }
+.contact-message-source { margin: 0 4px 3px; color: var(--text-3); font-size: 10px; }
 .wechat-bubble { padding: 10px 13px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
 .wechat-msg-row.outgoing .wechat-bubble { background: var(--accent-soft); border-color: #eedfb7; color: var(--text); }
 .wechat-composer { flex: 0 0 82px; padding: 16px 22px; background: var(--surface); border-top: 1px solid var(--border); }
@@ -2030,3 +2059,62 @@ body {
 .weixin-attachment-desc { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted, #6b7280); }
 .weixin-image-preview { display: block; max-width: 100%; max-height: 240px; object-fit: contain; border-radius: 6px; }
 .weixin-media-download { font-size: 12px; width: fit-content; }
+
+/* ---------- 今日行动 ---------- */
+.daily-actions {
+  container-type: inline-size;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.daily-actions > .social-dash-section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.daily-actions > .social-dash-section-head > div { margin-right: auto; }
+.daily-actions h2 { margin: 0; font-size: 20px; }
+.daily-actions .social-section-note { margin: 3px 0 0; font-size: 12px; color: var(--text-2); }
+.daily-actions-list { min-width: 0; }
+.daily-list-status, .daily-loading { padding: 10px 0; color: var(--text-2); font-size: 13px; }
+.daily-list-status.is-resting, .daily-notice, .daily-error, .daily-new-data {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+.daily-list-status.is-resting, .daily-notice, .daily-new-data { color: var(--accent-text); background: var(--accent-soft); }
+.daily-error { color: var(--red-text); background: var(--red-soft); }
+.daily-action-row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) minmax(70px, 120px) auto auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.daily-action-row:first-child { border-top: 1px solid var(--border); }
+.daily-action-row:hover { background: var(--surface-2); }
+.daily-action-row.is-processed { grid-template-columns: 68px minmax(0, 1fr) minmax(70px, 120px) auto auto; color: var(--text-2); }
+.daily-action-kind, .daily-interval-note { width: fit-content; padding: 2px 6px; border-radius: 5px; color: var(--accent-text); background: var(--accent-soft); font-size: 11px; white-space: nowrap; }
+.daily-action-row-title { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.daily-action-contact, .daily-action-state, .daily-gap-note { min-width: 0; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.daily-action-row .btn { padding: 4px 6px; white-space: nowrap; font-size: 12px; box-shadow: none; }
+.daily-action-row .daily-plan-link { color: var(--accent-text); }
+.daily-action-row .daily-reshuffle-one { padding-inline: 9px; font-size: 16px; }
+.daily-contact-options { padding: 12px 4px; border-bottom: 1px solid var(--border); }
+.daily-goal-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; color: var(--text-2); }
+.daily-goal-label { overflow-wrap: anywhere; }
+.daily-goal-row .daily-disclosure { flex-basis: 100%; margin: 0; }
+.daily-goal-input { width: 100%; margin: 8px 0; resize: vertical; }
+.daily-rest-reason, .daily-plan-cached { color: var(--text-2); font-size: 12px; }
+.daily-action-meta { display: flex; justify-content: flex-end; margin-top: 8px; }
+.daily-disclosure { margin-top: 10px; padding: 6px 0; font-size: 13px; }
+.daily-disclosure > summary { padding: 3px 0; color: var(--text-2); cursor: pointer; }
+.daily-evidence, .daily-plan-say { padding: 8px 10px; border-left: 2px solid var(--border-strong); background: var(--surface-2); overflow-wrap: anywhere; }
+.daily-evidence p { margin: 4px 0 0; white-space: pre-wrap; }
+.daily-plan-steps, .daily-plan-cautions { padding-left: 24px; }
+.daily-plan-step, .daily-plan-branch { overflow-wrap: anywhere; }
+.daily-plan-step > p { margin: 4px 0 10px; }
+@container (max-width: 640px) {
+  .daily-action-row, .daily-action-row.is-processed { display: flex; flex-wrap: wrap; gap: 5px 8px; }
+  .daily-action-row-title { flex: 1 1 calc(100% - 100px); }
+  .daily-action-contact { flex: 1; }
+}

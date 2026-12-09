@@ -1,5 +1,17 @@
 # 近期功能更新
 
+## 会话标题截图失败：不可见窗口、屏幕回退与日志（2026-11-26）
+
+- 现象：`activity.log` 里反复出现 `截取标题条失败：Command failed ... | 5`，会话名一直读不到；只有退出码，看不出原因。
+- 原因一：脚本退出码 5 是 `PrintWindow` 返回 false、6 是截出来一片纯色——都表示**目标窗口当时没有在渲染**（最小化到托盘、刚启动还没画、隐藏的 Qt 工具窗口）。原来用 `error.stdout` 拼日志，而 `execFile` 的 stdout 在回调第二个参数上，`error.stdout` 是 `undefined`，所以真实原因 `ERR printwindow` / `ERR blank` 被丢掉了。
+- 原因二：传感器的进程名兜底只看「类名 + 标题」，会把隐藏的 `Qt...QWindowIcon`（标题同样是 `Weixin` 的托盘/工具窗口）认成微信，于是去截一个永远截不到的窗口。
+- 修复：
+  - `session-title.js` 用回调的 stdout/stderr 拼详情，并按退出码分类：7 = 窗口不可见（只记 info，不再刷 warn），5/6 = 真失败并带上 `ERR ...` 原文；详情里原因排在最前面，日志截断也不会先切掉它。
+  - `shot-window-strip.ps1` 先判 `IsWindowVisible` / `IsIconic`，不可见直接 `ERR not-visible`（退出码 7）；`PrintWindow` 返回 false 或截出纯色时，如果窗口在前台就回退到屏幕矩形截取（`CopyFromScreen`），这是 Qt/合成窗口唯一稳定的补救。`OK` 行末尾带来源（`printwindow` / `screen`）。
+  - `clipboard-sensor.ps1` 的类名/标题兜底只在窗口可见且未最小化时才生效。
+- 实测：可见微信主窗口 `OK printwindow`；隐藏 Qt 窗口、工具窗口、最小化/隐藏窗体 `ERR not-visible`；强制屏幕回退 `OK screen`。`tests/session-title.test.js` 14 项通过（新增退出码分类、失败详情、`captureStrip` 注入测试）。
+- 注意：改了 `.ps1` 后需要重启核心/应用才会加载新脚本；脚本文件保持 UTF-8 BOM。
+
 ## 修复安装包启动时的 dsh-market 告警（2026-11-04）
 
 - 现象：装完包启动 DSH 报 `dsh: warning: 1 entry did not activate` / `dsh-market (dshmarket): Cannot find package 'dshmarket'`，侧栏少一个插件市场入口。

@@ -78,6 +78,13 @@ test('录制笔记导入：列表/预览/确认入库/重复导入去重/转写�
     return response;
   };
   try {
+    const pastedSegments = transcript('00:00:01 我：今天见面很开心\n00:00:02 对方：我也是', { pasted: true });
+    const pastedRoles = { 我: 'self', 对方: 'contact' };
+    const oldPasted = toMessages(pastedSegments, pastedRoles, '旧版粘贴导入', '2025-10-01T02:00:00.000Z', 'text:legacy');
+    chatDb.ingestMessages('旧版粘贴导入', oldPasted);
+    const correctedSource = toMessages(pastedSegments, pastedRoles, '旧版粘贴导入', '2025-10-01T02:00:00.000Z', 'text:legacy', 'recording_import');
+    assert.equal(chatDb.ingestMessages('旧版粘贴导入', correctedSource), 0, '旧版 aiworks 来源的手动转写仍按 externalId 去重');
+
     // 同源校验发生在任何云端请求之前。
     assert.equal((await call('POST', '/connect', { token: 'sample-token' }, 'https://example.com')).status, 403);
     assert.equal((await call('POST', '/connect', { token: 'sample-token' })).body.connected, true);
@@ -132,8 +139,17 @@ test('录制笔记导入：列表/预览/确认入库/重复导入去重/转写�
     const text = '我：今天见面很开心\n对方：我也是';
     const pasted = await call('POST', '/preview-text', { text });
     assert.deepEqual(pasted.body.segments.map(segment => segment.speaker), ['我', '对方']);
-    assert.equal((await call('POST', '/commit', { text, contact: '小雨', startedAt: preview.createdAt,
-      roles: { 我: 'self', 对方: 'contact' } })).body.added, 2);
+    const pastedInput = { text, contact: '小雨', startedAt: preview.createdAt, roles: { 我: 'self', 对方: 'contact' } };
+    assert.equal((await call('POST', '/commit', pastedInput)).body.added, 2);
+    assert.equal((await call('POST', '/commit', pastedInput)).body.added, 0);
+    const genericTranscript = chatDb.messages('小雨').messages.filter(message => message.source === 'recording_import');
+    assert.deepEqual(genericTranscript.map(message => [message.sender, message.isOwner]), [['我', true], ['小雨', false]]);
+    const hardwareText = { text: '我：刚把录音笔记整理好了\n对方：辛苦啦', source: 'aiworks', contact: '小雨',
+      startedAt: '2025-10-01T05:00:00.000Z', roles: { 我: 'self', 对方: 'contact' } };
+    assert.equal((await call('POST', '/commit', hardwareText)).body.added, 2);
+    assert.equal((await call('POST', '/commit', hardwareText)).body.added, 0);
+    const hardwareTranscript = chatDb.messages('小雨').messages.filter(message => message.ts.startsWith('2025-10-01T05:'));
+    assert.deepEqual(hardwareTranscript.map(message => message.source), ['aiworks', 'aiworks']);
   } finally {
     chatDb.db.close();
     fs.rmSync(directory, { recursive: true, force: true });

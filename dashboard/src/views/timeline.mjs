@@ -1,5 +1,6 @@
 import { api } from '../api.mjs';
 import { el, empty } from '../ui.mjs';
+import { displayLabel, displayName } from '../display-name.mjs';
 
 export function mount(container) {
   empty(container);
@@ -7,6 +8,8 @@ export function mount(container) {
   const sel = el('select', { class: 'select' });
   const search = el('input', { class: 'input', placeholder: '搜索关键词…' });
   const list = el('div');
+  // name -> { name, remark }：下拉框的 value 只存身份键，弹窗文案要用回来查显示名。
+  const contactByKey = new Map();
   const clearBtn = el('button', { class: 'btn btn-danger btn-sm', text: '清空该联系人记录', onclick: clearSelected });
   container.append(
     el('div', { class: 'card' },
@@ -22,12 +25,14 @@ export function mount(container) {
   );
 
   async function clearSelected() {
+    // sel.value 是身份键（name），API 入参必须用它，不能换成备注。
     const name = sel.value;
     if (!name) {
       alert('请先选择联系人');
       return;
     }
-    if (!confirm('确定清空「' + name + '」的全部聊天记录？档案和画像会保留。')) return;
+    // 弹窗给人看：用备注优先的显示名，拿不到再退回身份名。
+    if (!confirm('确定清空「' + displayName(contactByKey.get(name) || { name }) + '」的全部聊天记录？档案和画像会保留。')) return;
     try {
       await api.contacts.clearMessages(name);
       render();
@@ -40,9 +45,12 @@ export function mount(container) {
     let items = [];
     try { items = await api.contacts.list(); } catch {}
     empty(sel);
+    contactByKey.clear();
     sel.append(el('option', { value: '', text: '选择联系人…' }));
     for (const c of items) {
-      sel.append(el('option', { value: c.name, text: c.name + (c.remark ? '（' + c.remark + '）' : '') }));
+      contactByKey.set(c.name, c);
+      // value 必须是身份键 name；给人看的文字备注优先（有备注时带上昵称，便于对照）。
+      sel.append(el('option', { value: c.name, text: displayLabel(c, { withName: true }) }));
     }
   }
 
@@ -63,7 +71,8 @@ export function mount(container) {
       for (const r of results) {
         const row = el('div', { class: 'msg', style: 'cursor:pointer;' },
           el('span', { class: 't', text: r.ts || '' }),
-          el('span', {}, el('b', { text: r.contact + (r.remark ? '（' + r.remark + '）' : '') + ' · ' + (r.name || '') + '　' }), r.content)
+          // r.contact 是身份键；标题用备注优先的显示名，发言人是消息里的昵称。
+          el('span', {}, el('b', { text: displayName({ name: r.contact, remark: r.remark }) + ' · ' + (r.name || '') + '　' }), r.content)
         );
         row.onclick = async () => {
           sel.value = r.contact;

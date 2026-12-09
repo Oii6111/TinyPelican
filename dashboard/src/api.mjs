@@ -177,9 +177,9 @@ export const api = {
 
   replySuggestions: {
     current: () => get('/api/reply-suggestions/current'),
-    newTopic: (direction = 'history', deep = false) => post('/api/reply-suggestions/current/new-topic', { direction, deep }),
-    regenerate: (hint = '', rotate = false, deep = false) => post('/api/reply-suggestions/current/regenerate', { hint, rotate, deep }),
-    continuePlan: (id, deep = false) => post('/api/reply-suggestions/' + encodeURIComponent(id) + '/continue', { deep }),
+    newTopic: (direction = 'history', deep = false, expectedId) => post('/api/reply-suggestions/current/new-topic', { direction, deep, expectedId }),
+    regenerate: (hint = '', rotate = false, deep = false, expectedId) => post('/api/reply-suggestions/current/regenerate', { hint, rotate, deep, expectedId }),
+    continuePlan: (id, deep = false, hint = '') => post('/api/reply-suggestions/' + encodeURIComponent(id) + '/continue', { deep, hint }),
     apply: (id, plan) => post('/api/reply-suggestions/' + encodeURIComponent(id) + '/apply', { plan }),
     next: (id) => post('/api/reply-suggestions/' + encodeURIComponent(id) + '/next'),
     reset: (id) => post('/api/reply-suggestions/' + encodeURIComponent(id) + '/reset')

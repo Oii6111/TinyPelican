@@ -286,8 +286,7 @@ test('联系人详情展示关系概览，阶段与备忘可编辑并保存到�
     assert.equal(relationshipRequests(), 0, '没打开联系人详情前不做统计');
     await byClass(fixture.root, 'wechat-contact-item')[0].click();
     await settle();
-    await button(fixture.root, '联系人画像').click();
-    await settle();
+    assert.equal(byClass(fixture.root, 'contact-overview-pane')[0].hidden, false);
     assert.equal(relationshipRequests(), 1);
 
     const card = byClass(fixture.root, 'contact-relationship-card')[0];
@@ -309,12 +308,22 @@ test('联系人详情展示关系概览，阶段与备忘可编辑并保存到�
 
     stage.value = '朋友';
     notes.value = '换了工作，聊新公司';
-    await button(card, '保存阶段与备忘').click();
+    await button(card, '保存关系维护').click();
     await settle();
     const saved = calls.find((entry) => entry.url.endsWith('/profile') && entry.body);
     assert.deepEqual(saved.body, { relationship: '朋友', notes: '换了工作，聊新公司' });
     assert.equal(factValue(card, '阶段'), '朋友');
     assert.equal(factValue(card, '备忘'), '换了工作，聊新公司');
+
+    const goal = byClass(card, 'contact-relationship-goal')[0];
+    assert.equal(goal.value, '互相分享日常');
+    for (const value of ['  保持工作联系  ', '']) {
+      goal.value = value;
+      await button(card, '保存关系维护').click();
+      const request = calls.filter((entry) => entry.url.endsWith('/profile') && entry.body).at(-1);
+      assert.equal(request.body.socialGoal, value.trim());
+      assert.equal(factValue(card, '社交目的'), value.trim() || '未填写');
+    }
 
     // 卡片可折叠；重新打开详情用缓存，不再请求接口
     await button(card, '收起关系概览').click();

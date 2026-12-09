@@ -151,7 +151,29 @@
     }
   }
 
+  let chatWorkspace;
+  let chatWorkspaces;
   window.__TP_EMBED__ = {
+    bindChatWorkspace(navigation, workspaces) {
+      chatWorkspace = navigation;
+      chatWorkspaces = workspaces;
+    },
+    async openChatShortcut({ draft, sessionId, workspaceId }, isCurrent) {
+      if (!chatWorkspace || !isCurrent()) return false;
+      if (sessionId) { chatWorkspace.openSession(sessionId); return true; }
+      let target = workspaceId || chatWorkspaces.list.getSnapshot().items[0]?.workspaceId;
+      if (!target) {
+        const response = await nativeFetch('/api/health');
+        if (!response.ok || !isCurrent()) return false;
+        const { dataDir } = await response.json();
+        if (!dataDir || !isCurrent()) return false;
+        const workspace = await chatWorkspaces.create({ path: dataDir });
+        target = workspace.workspaceId;
+      }
+      if (!target || !isCurrent()) return false;
+      chatWorkspace.startSession(target, { prompt: draft });
+      return true;
+    },
     hasSidebar: () => Boolean(mount),
     openSettings(id) {
       if (!settingsHost) return false;

@@ -6,13 +6,18 @@
 //  4. 底部一行输入框：写下自己想表达什么，回车/点 ↵ 让模型按你的描述重写；
 import { api } from './api.mjs';
 import { el, empty } from './ui.mjs';
+import { displayName } from './display-name.mjs';
 
 const root = document.getElementById('card');
 const CARD_WIDTH = 340;
 
 let currentId = null;
 let stateKey = '';
-let busy = false;
+let activeContact = '';
+let activeOperation = null;
+let currentPending = null;
+let refreshSequence = 0;
+let lastAppliedRefresh = 0;
 let hintDraft = '';
 let statusText = '';
 let statusKind = '';
@@ -58,30 +63,47 @@ function snapshotKey(s, pending) {
 }
 
 async function refresh(force = false) {
+  const request = ++refreshSequence;
   let data;
   try {
     data = await api.replySuggestions.current();
   } catch {
     return;
   }
-  const s = data && data.suggestion;
-  const pending = data && data.pending;
-  if (!s && !pending) {
-    if (currentId || lastSuggestion) {
-      currentId = null;
-      stateKey = '';
-      lastSuggestion = null;
-      empty(root);
-    }
+  if (request < lastAppliedRefresh) return;
+  lastAppliedRefresh = request;
+
+  const pending = data?.pending || null;
+  const contact = pending?.contact || data?.suggestion?.contact || '';
+  const suggestion = data?.suggestion?.contact === contact ? data.suggestion : null;
+  if (contact !== activeContact) {
+    activeContact = contact;
+    activeOperation = null;
+    currentId = null;
+    hintDraft = '';
+    statusText = '';
+    statusKind = '';
+    inputFocused = false;
+    topicSelectorOpen = false;
+    retryDirection = '';
+    stateKey = '';
+  }
+  currentPending = pending;
+  lastSuggestion = suggestion;
+  if (!suggestion && !pending) {
+    currentId = null;
+    stateKey = '';
+    updateBusy();
+    empty(root);
     return;
   }
-  const key = snapshotKey(s, pending);
+
+  const key = snapshotKey(suggestion, pending);
   if (!force && key === stateKey) return;
   stateKey = key;
-  if (s && s.id !== currentId && s.mode !== 'new_topic') topicSelectorOpen = false;
-  currentId = s ? s.id : currentId;
-  lastSuggestion = s || lastSuggestion;
-  render(lastSuggestion, pending);
+  if (suggestion && suggestion.id !== currentId && suggestion.mode !== 'new_topic') topicSelectorOpen = false;
+  currentId = suggestion?.id || null;
+  render(suggestion, pending);
 }
 
 function messageRow(index, text, className = '') {
@@ -149,7 +171,7 @@ function loadingView(pending, suggestion) {
   const box = el('div', { class: 'loading' });
   const loadingLabel = pending && pending.topic
     ? (pending.stage === 'searching' ? '正在联网寻找近期有趣内容…' : `正在生成${DIRECTIONS[pending.direction] || '新话题'}…`)
-    : (pending && pending.mode === 'deep' ? '深度思考中…' : '正在想怎么回…');
+    : (pending && pending.mode === 'deep' ? '正在联系人的专属对话中思考…' : '正在想怎么回…');
   box.append(el('div', { class: 'loading-label', text: loadingLabel }));
   for (const w of [78, 92, 64]) {
     box.append(el('div', { class: 'shimmer' }, el('span', { style: `width:${w}%` })));
@@ -167,17 +189,21 @@ function render(s, pending) {
   const focusBack = inputFocused && document.activeElement === root.querySelector('.hint');
   empty(root);
 
+  // contact 是身份键（回复建议按它生成、按它查总结），标题给人看要用备注优先。
+  // 说明：/api/reply-suggestions/current 目前只透出 contact（store.sanitize 没带 remark），
+  // 所以现在会回退到昵称；接口补上 remark 后这里自动变成备注。
   const contact = (pending && pending.contact) || (s && s.contact) || '';
+  const remark = (pending && pending.remark) || (s && s.remark) || '';
   const sourceMessage = (pending && pending.sourceMessage) || (s && s.sourceMessage) || '';
-  const sourceIsSelf = pending ? !!pending.sourceIsSelf : !!(s && s.sourceIsSelf);
-  const newTopic = !!((pending && pending.topic) || (s && s.mode === 'new_topic'));
+  const sourceIsSelf = (pending || s)?.sourceIsSelf;
+  const newTopic = pending && typeof pending.topic === 'boolean' ? pending.topic : s?.mode === 'new_topic';
   const hint = (s && s.hint) || '';
   const inSequence = !!(s && s.activePlan && !pending);
 
   root.append(
     el('div', { class: 'card-head' },
       el('span', { class: 'title', text: newTopic ? '💡 ' + (DIRECTIONS[pending?.direction || s?.direction] || '新话题建议') : '💬 回复建议' }),
-      el('span', { class: 'contact', text: '· ' + contact }),
+      el('span', { class: 'contact', text: '· ' + displayName({ name: contact, remark }), title: contact }),
       el('button', {
         class: 'close',
         text: '✕',
@@ -187,7 +213,7 @@ function render(s, pending) {
     ),
     el('div', {
       class: 'source',
-      text: (newTopic ? '参考最近聊天：' : (sourceIsSelf ? '你最后说：' : '对方最后说：')) + sourceMessage
+      text: (newTopic || sourceIsSelf == null ? '参考最近聊天：' : (sourceIsSelf ? '你最后说：' : '对方最后说：')) + sourceMessage
     })
   );
 
@@ -204,12 +230,17 @@ function render(s, pending) {
     s.plans.forEach((plan, i) => body.append(planCard(plan, i)));
   }
   root.append(body);
-  if (s?.deep && (!s.summaryAvailable || ['pending', 'running', 'failed'].includes(s.summaryStatus))) {
+  if (!pending && s?.deep && (!s.summaryAvailable || ['pending', 'running', 'failed'].includes(s.summaryStatus))) {
     root.append(el('div', { class: 'plan-meta' },
       el('span', { text: `聊天总结${s.summaryStatus === 'running' || s.summaryStatus === 'pending' ? '更新中' : s.summaryStatus === 'failed' ? '生成失败' : '尚未生成'}，本次使用现有上下文。` }),
-      el('button', { class: 'link', text: '立即总结', onclick: async () => {
-        try { await api.contacts.rebuildSummary(s.contact); setStatus('总结已排队，可继续生成建议'); } catch (error) { setStatus(error.message, 'err'); }
-      } })
+      el('button', { class: 'link', text: '立即总结', onclick: () => withBusy(async ({ suggestion }, isCurrent) => {
+        try {
+          await api.contacts.rebuildSummary(suggestion.contact);
+          if (isCurrent()) setStatus('总结已排队，可继续生成建议');
+        } catch (error) {
+          if (isCurrent()) setStatus(error.message, 'err');
+        }
+      }) })
     ));
   }
   if (topicSelectorOpen && !pending) {
@@ -249,7 +280,11 @@ function render(s, pending) {
         class: 'ghost topic',
         text: '💡 开始新话题',
         title: '先选择话题方向，再开始生成',
-        onclick: () => { topicSelectorOpen = !topicSelectorOpen; render(lastSuggestion, null); }
+        onclick: () => {
+          if (activeOperation || currentPending) return;
+          topicSelectorOpen = !topicSelectorOpen;
+          render(lastSuggestion, null);
+        }
       }),
       el('button', {
         class: 'ghost',
@@ -260,7 +295,7 @@ function render(s, pending) {
       el('button', {
         class: 'ghost deep',
         text: '🧠 深度思考',
-        title: '结合最新画像、个人人设与累计总结，开启模型思考，仍生成简短消息',
+        title: '在这位联系人的专属对话中，结合画像、社交目的和聊天记录起草回复，遇到梗时可查中文梗百科',
         onclick: () => regenerate(hintDraft, !hintDraft.trim(), true)
       }),
       el('span', { class: 'status' + (statusKind ? ' ' + statusKind : ''), text: statusText })
@@ -268,7 +303,7 @@ function render(s, pending) {
   );
 
   // 生成中（服务端 pending 或本地刚点的操作）都禁用交互，避免重复触发
-  root.classList.toggle('busy', busy || !!pending);
+  updateBusy(pending);
   if (focusBack) {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
@@ -276,134 +311,138 @@ function render(s, pending) {
   reportSize();
 }
 
+function updateBusy(pending = currentPending) {
+  root.classList.toggle('busy', !!activeOperation || !!pending);
+}
+
 function withBusy(fn) {
-  if (busy) return;
-  busy = true;
-  root.classList.add('busy');
+  if (!currentId || activeOperation || currentPending) return;
+  const operation = { id: currentId, suggestion: lastSuggestion };
+  activeOperation = operation;
+  updateBusy();
+  const isCurrent = () => activeOperation === operation;
   Promise.resolve()
-    .then(fn)
+    .then(() => { if (isCurrent()) return fn(operation, isCurrent); })
     .catch(() => {})
     .finally(() => {
-      busy = false;
-      root.classList.remove('busy');
+      if (!isCurrent()) return;
+      activeOperation = null;
+      updateBusy();
     });
 }
 
 function choosePlan(index) {
-  if (!currentId) return;
-  withBusy(async () => {
+  withBusy(async ({ id }, isCurrent) => {
     setStatus('正在填入微信…');
     try {
-      const r = await api.replySuggestions.apply(currentId, index);
-      if (r && r.ok) {
-        setStatus(r.done ? '已填入 ✓（这一组发完了）' : '已填入第 1 条 ✓ 接着点下一条');
+      const r = await api.replySuggestions.apply(id, index);
+      if (!isCurrent()) return;
+      if (r?.ok) {
+        setStatus(r.done ? '已填入 ✓（这一组填完了）' : '已填入第 1 条 ✓ 接着点下一条');
       } else {
-        setStatus((r && r.error) || '已复制，请手动粘贴', 'warn');
+        setStatus(r?.error || '已复制，请手动粘贴', 'warn');
       }
       await refresh(true);
     } catch (e) {
-      setStatus(String((e && e.message) || e), 'err');
+      if (isCurrent()) setStatus(String(e?.message || e), 'err');
     }
   });
 }
 
 function sendNext() {
-  if (!currentId) return;
-  withBusy(async () => {
+  withBusy(async ({ id }, isCurrent) => {
     setStatus('正在填入下一条…');
     try {
-      const r = await api.replySuggestions.next(currentId);
-      if (r && r.ok) {
-        setStatus(r.done ? '这一组发完了 ✓' : '已填入 ✓ 继续点下一条');
+      const r = await api.replySuggestions.next(id);
+      if (!isCurrent()) return;
+      if (r?.ok) {
+        setStatus(r.done ? '这一组填完了 ✓' : '已填入 ✓ 继续点下一条');
       } else {
-        setStatus((r && r.error) || '已复制，请手动粘贴', 'warn');
+        setStatus(r?.error || '已复制，请手动粘贴', 'warn');
       }
       await refresh(true);
     } catch (e) {
-      setStatus(String((e && e.message) || e), 'err');
+      if (isCurrent()) setStatus(String(e?.message || e), 'err');
     }
   });
 }
 
 function resetSequence() {
-  if (!currentId) return;
-  withBusy(async () => {
+  withBusy(async ({ id }, isCurrent) => {
     try {
-      await api.replySuggestions.reset(currentId);
+      await api.replySuggestions.reset(id);
+      if (!isCurrent()) return;
       setStatus('');
       await refresh(true);
     } catch (e) {
-      setStatus(String((e && e.message) || e), 'err');
+      if (isCurrent()) setStatus(String(e?.message || e), 'err');
     }
   });
 }
 
 function startNewTopic(direction = 'history', deep = false) {
-  if (!currentId) return;
-  topicSelectorOpen = false;
-  retryDirection = '';
-  withBusy(async () => {
+  withBusy(async ({ id, suggestion }, isCurrent) => {
+    topicSelectorOpen = false;
+    retryDirection = '';
     setStatus('正在想一个新话题…');
     stateKey = '';
-    const previous = lastSuggestion;
-    render(previous, {
+    render(suggestion, {
       startedAt: 'local',
       mode: deep ? 'deep' : 'fast',
       topic: true,
       direction,
       stage: direction === 'fresh' ? 'searching' : 'generating',
-      contact: previous && previous.contact,
-      sourceMessage: previous && previous.sourceMessage,
-      sourceIsSelf: previous && previous.sourceIsSelf
+      contact: suggestion.contact,
+      sourceMessage: suggestion.sourceMessage,
+      sourceIsSelf: suggestion.sourceIsSelf
     });
     try {
-      const r = await api.replySuggestions.newTopic(direction, deep);
-      if (r && r.ok) {
+      const r = await api.replySuggestions.newTopic(direction, deep, id);
+      if (!isCurrent()) return;
+      if (r?.ok) {
         hintDraft = '';
         setStatus('新话题已生成 ✓');
       } else {
         retryDirection = direction;
         topicSelectorOpen = true;
-        setStatus((r && r.error) || '生成新话题失败', 'err');
+        setStatus(r?.error || '生成新话题失败', 'err');
       }
-      await refresh(true);
     } catch (e) {
+      if (!isCurrent()) return;
       retryDirection = direction;
       topicSelectorOpen = true;
-      setStatus(String((e && e.message) || e), 'err');
-      await refresh(true);
+      setStatus(String(e?.message || e), 'err');
     }
+    await refresh(true);
   });
 }
 
 // 一组里已经点过前几条时，「换一批 / 深度思考」只重写这一组剩下的几条
 function regenerate(hint, rotate = false, deep = false) {
-  if (!currentId) return;
   const text = String(hint || '').trim();
-  const inSequence = !!(lastSuggestion && lastSuggestion.activePlan);
-  const modeLabel = deep ? '深度思考中' : '正在想怎么回';
-  const targetLabel = inSequence ? '剩下的几条' : '建议';
-
-  withBusy(async () => {
+  withBusy(async ({ id, suggestion }, isCurrent) => {
+    const inSequence = !!suggestion.activePlan;
+    const modeLabel = deep ? '正在联系人专属对话中思考' : '正在想怎么回';
+    const targetLabel = inSequence ? '剩下的几条' : '建议';
     setStatus(`${modeLabel}…`);
-    // 立刻切到「思考中」，不用等模型返回
     stateKey = '';
-    render(lastSuggestion, { startedAt: 'local', mode: deep ? 'deep' : 'fast', contact: lastSuggestion && lastSuggestion.contact });
+    render(suggestion, { startedAt: 'local', mode: deep ? 'deep' : 'fast', contact: suggestion.contact });
     try {
       const r = inSequence
-        ? await api.replySuggestions.continuePlan(currentId, deep)
-        : await api.replySuggestions.regenerate(text, rotate, deep);
-      if (r && r.ok) {
+        ? await api.replySuggestions.continuePlan(id, deep, text)
+        : await api.replySuggestions.regenerate(text, rotate, deep, id);
+      if (!isCurrent()) return;
+      if (r?.ok) {
         if (!inSequence) hintDraft = '';
         setStatus(deep ? `已深度思考，重写${targetLabel} ✓` : `${targetLabel}已更新 ✓`);
       } else {
-        setStatus((r && r.error) || '重新生成失败', 'err');
+        setStatus(r?.error || '重新生成失败', 'err');
       }
-      await refresh(true);
     } catch (e) {
-      setStatus(String((e && e.message) || e), 'err');
-      await refresh(true);
+      if (!isCurrent()) return;
+      setStatus(String(e?.message || e), 'err');
     }
+    await refresh(true);
   });
 }
 

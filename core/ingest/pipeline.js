@@ -93,6 +93,10 @@ function storageKeyFor(target) {
 // 通道实时入站：去重归档；opts.unread 用于把通道消息计入顶部未读数
 function ingestMessages(msgs, target, opts = {}) {
   const t = normalizeTarget(target);
+  if (opts.repeat) {
+    if (t.kind === 'contact' && target?.source === 'window') chatDb.fillCapturedContactRemark(t.name, t.remark);
+    return 0;
+  }
   const key = storageKeyFor(t) || 'inbox';
   const count = chatDb.ingestMessages(key, msgs, { kind: t.kind === 'group' ? 'group' : 'contact', remark: t.remark });
   if (count && t.kind === 'group' && t.members.length) chatDb.linkGroupMembers(key, t.members);

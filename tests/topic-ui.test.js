@@ -57,7 +57,7 @@ test('新话题先展开四方向而不请求生成；选择、来源、回填�
     assert.equal(calls.filter((call) => call.url.endsWith('/new-topic')).length, 0);
     button('聊点新鲜的').dispatch('click');
     await settle();
-    assert.deepEqual(calls.find((call) => call.url.endsWith('/new-topic')).body, { direction: 'fresh', deep: false });
+    assert.deepEqual(calls.find((call) => call.url.endsWith('/new-topic')).body, { direction: 'fresh', deep: false, expectedId: 'first' });
     const source = root.all().find((node) => node.tagName === 'a');
     assert.match(source.textContent, /发布时间未知/);
     let stopped = false;
@@ -74,5 +74,82 @@ test('新话题先展开四方向而不请求生成；选择、来源、回填�
     assert.ok(button('重试聊点新鲜的'));
     assert.ok(button('随便聊聊'));
     assert.match(root.querySelector('.msg-text').textContent, /这件事/);
+  } finally { Object.assign(global, previous); }
+});
+
+test('切换联系人会清理草稿并释放旧请求，迟到的结果不会覆盖新卡片', async () => {
+  const previous = { document: global.document, window: global.window, fetch: global.fetch, setInterval: global.setInterval };
+  const root = new Element('div');
+  const card = (id, contact) => ({ id, contact, sourceMessage: `${contact} 发来的聊天`, mode: 'reply', plans: [{ tone: '自然', messages: [`回复 ${contact}`] }] });
+  const first = card('a', '甲');
+  const second = card('b', '乙');
+  let suggestion = first;
+  let pending = null;
+  let poll;
+  let finishFirst;
+  let finishPaste;
+  let finishStaleRead;
+  let delayNextPoll = false;
+  const requests = [];
+  global.document = { getElementById: () => root, createElement: (tag) => new Element(tag), createTextNode: (text) => ({ nodeType: 3, textContent: text }), activeElement: null };
+  global.window = { addEventListener() {} };
+  global.setInterval = fn => { poll = fn; return 0; };
+  global.fetch = async (url, options) => {
+    requests.push({ url, body: options.body ? JSON.parse(options.body) : null });
+    if (url.endsWith('/current')) {
+      if (delayNextPoll) {
+        delayNextPoll = false;
+        return new Promise(resolve => { finishStaleRead = resolve; });
+      }
+      return Response.json({ suggestion, pending });
+    }
+    if (url.endsWith('/regenerate')) return new Promise(resolve => { finishFirst = resolve; });
+    if (url.endsWith('/b/apply')) return new Promise(resolve => { finishPaste = resolve; });
+    throw new Error(`Unexpected operation ${url}`);
+  };
+  const settle = async () => { for (let pass = 0; pass < 5; pass++) await new Promise(setImmediate); };
+  const busy = () => root.className.split(' ').includes('busy');
+  const status = () => root.querySelector('.status').textContent;
+  try {
+    const url = pathToFileURL(path.resolve(__dirname, '../dashboard/src/suggestion-card.mjs'));
+    await import(url.href + '?contact-switch');
+    await settle();
+    const input = root.querySelector('.hint');
+    input.value = '甲的草稿';
+    input.dispatch('input');
+    root.querySelector('.deep').dispatch('click');
+    await settle();
+    assert.deepEqual(requests.find(call => call.url.endsWith('/regenerate')).body, { hint: '甲的草稿', rotate: false, deep: true, expectedId: 'a' });
+    assert.equal(busy(), true);
+
+    delayNextPoll = true;
+    const oldPoll = poll();
+    suggestion = null;
+    pending = { startedAt: '乙在生成', contact: '乙', mode: 'fast', sourceMessage: '乙的新聊天' };
+    await poll();
+    assert.equal(root.querySelector('.hint').value, '');
+    assert.doesNotMatch(root.querySelector('.source').textContent, /甲/);
+    assert.equal(status(), '');
+    assert.equal(busy(), true, '乙在生成时仅保留自己的忙碌状态');
+
+    suggestion = second;
+    pending = null;
+    await poll();
+    finishStaleRead(Response.json({ suggestion: first, pending: null }));
+    await oldPoll;
+    assert.equal(busy(), false);
+    assert.match(root.querySelector('.contact').textContent, /乙/);
+    root.querySelector('.plan').dispatch('click');
+    await settle();
+    assert.ok(finishPaste, '乙可在甲的深度请求返回前回填');
+    finishFirst(Response.json({ ok: false, error: '甲的旧请求已过期' }));
+    await settle();
+    assert.equal(busy(), true, '甲迟到的回调不能解锁乙的回填');
+    assert.equal(status(), '正在填入微信…');
+    finishPaste(Response.json({ ok: true, done: true }));
+    await settle();
+    assert.equal(busy(), false);
+    assert.match(status(), /已填入/);
+    assert.match(root.querySelector('.msg-text').textContent, /回复 乙/);
   } finally { Object.assign(global, previous); }
 });

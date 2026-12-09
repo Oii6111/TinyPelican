@@ -15,7 +15,7 @@ const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaotihu-title-'));
 process.env.XIAOTIHU_DATA_DIR = tmp;
 
-const { parseTitleJson, normalizeTitle, captureStrip, readTitleFromBytes } = require('../core/capture/session-title');
+const { parseTitleJson, normalizeTitle, captureStrip, readTitleFromBytes, classifyCaptureExit, describeCaptureFailure } = require('../core/capture/session-title');
 const { ClipboardWatcher } = require('../core/capture/clipboard');
 
 const SELF = ['六壹'];
@@ -60,6 +60,82 @@ test('没配置视觉模型 / 空截图 / 无窗口句柄时都不发请求，�
   // 无效句柄：不起 PowerShell 截屏
   assert.strictEqual(await captureStrip(0), null);
   assert.strictEqual(await captureStrip('not-a-number'), null);
+});
+
+// ── 截图失败的归类与日志 ────────────────────────────────────────────────
+// 之前的实现用 error.stdout 拼详情，而 execFile 的 stdout 在回调第二个参数上，
+// 结果日志里只剩 "Command failed ... | 5"，真正原因（ERR printwindow / blank）全丢了。
+test('截图退出码分类：ok / not-visible / printwindow / blank', () => {
+  assert.strictEqual(classifyCaptureExit(0, 'OK 800x150 printwindow\r\n'), 'ok');
+  assert.strictEqual(classifyCaptureExit(7, 'ERR not-visible\r\n'), 'not-visible');
+  assert.strictEqual(classifyCaptureExit(5, 'ERR printwindow\r\n'), 'printwindow');
+  assert.strictEqual(classifyCaptureExit(6, 'ERR blank dev=0.00 screen\r\n'), 'blank');
+  assert.strictEqual(classifyCaptureExit(3, 'ERR no-window\r\n'), 'no-window');
+  assert.strictEqual(classifyCaptureExit(4, 'ERR empty-rect\r\n'), 'empty-rect');
+  assert.strictEqual(classifyCaptureExit('ENOENT', ''), 'failed');
+});
+
+test('截图失败详情：stdout 里的真实原因必须保留下来', () => {
+  const error = Object.assign(new Error('Command failed: powershell.exe ...'), { code: 5 });
+  const detail = describeCaptureFailure({ error, stdout: 'ERR printwindow\r\n', stderr: '' });
+  assert.ok(detail.includes('5'), '退出码要在详情里');
+  assert.ok(detail.includes('ERR printwindow'), 'ERR 原因要在详情里，不能再只剩 Command failed');
+  assert.ok(detail.indexOf('ERR printwindow') < 120, '原因要排在前面：日志截断时不能先把原因切掉');
+
+  // stderr 也不能丢（Add-Type 失败时原因只在 stderr）
+  const stderrDetail = describeCaptureFailure({
+    error: Object.assign(new Error('Command failed'), { code: 1 }),
+    stdout: '',
+    stderr: 'Add-Type : access denied'
+  });
+  assert.ok(stderrDetail.includes('Add-Type : access denied'));
+});
+
+test('captureStrip：窗口不可见（退出码 7）是正常情况，返回 null 且不读文件', async () => {
+  let calls = 0;
+  let argsSeen = null;
+  const exec = (cmd, args, opts, cb) => {
+    calls += 1;
+    argsSeen = args;
+    cb(Object.assign(new Error('Command failed'), { code: 7 }), 'ERR not-visible\r\n', '');
+  };
+  assert.strictEqual(await captureStrip(123, { execFileImpl: exec }), null);
+  assert.strictEqual(calls, 1);
+  assert.ok(argsSeen.includes('-Handle') && argsSeen.includes('123'));
+});
+
+test('captureStrip：成功时把截图 PNG 读回来（注入 execFile，不真的起 PowerShell）', async () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+  const exec = (cmd, args, opts, cb) => {
+    const out = args[args.indexOf('-Out') + 1];
+    fs.writeFileSync(out, png);
+    cb(null, 'OK 800x150 printwindow\r\n', '');
+  };
+  const bytes = await captureStrip(123, { execFileImpl: exec });
+  assert.ok(bytes, '成功时应返回截图字节');
+  assert.strictEqual(bytes.length, png.length);
+});
+
+test('取不到进程名时，仅用可见微信窗口兜底，否则输出协议占位符', { skip: process.platform !== 'win32' }, () => {
+  // 执行传感器的同一段 PowerShell，替换 Win32 查询，不接触真实窗口/剪贴板。
+  const sensor = fs.readFileSync(path.join(__dirname, '../core/capture/clipboard-sensor.ps1'), 'utf8');
+  const start = sensor.indexOf('        $procId = 0');
+  const end = sensor.indexOf('        $left = 0;', start);
+  assert.ok(start >= 0 && end > start);
+  const probe = `
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+Add-Type 'public static class XTHClipboard { public static bool Visible=true; public static System.IntPtr GetForegroundWindow(){return (System.IntPtr)123;} public static int GetForegroundPid(){return 2147483600;} public static bool IsWindow(System.IntPtr h){return true;} public static bool IsWindowVisible(System.IntPtr h){return Visible;} public static bool IsIconic(System.IntPtr h){return false;} public static string ClassNameOf(System.IntPtr h){return "Qt515QWindowIcon";} public static string TitleOf(System.IntPtr h){return "Weixin";} }'
+function Get-Process { throw 'unavailable' }
+function Get-CimInstance { throw 'unavailable' }
+$nativeAvailable=$true
+foreach ($visible in @($true,$false)) {
+  [XTHClipboard]::Visible=$visible
+${sensor.slice(start, end)}
+  Write-Output $pname
+}`;
+  const output = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(probe, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true });
+  assert.deepEqual(output.trim().split(/\r?\n/), ['Weixin', '-']);
 });
 
 // ── Watcher 的调用条件 ──────────────────────────────────────────────────
@@ -178,6 +254,36 @@ test('窗口说是私聊：名字仍然用剪贴板里原文的那个人', async
   assert.strictEqual(target.remark, '林夏（备注）', '截图读到的显示名进备注');
   assert.strictEqual(target.source, 'window');
   assert.strictEqual(batches[0].contact, '林夏');
+});
+
+test('重复复制首次读到标题时只补已有私聊的空备注，不重复归档', async () => {
+  const { ingestMessages } = require('../core/ingest/pipeline');
+  const chatDb = require('../core/memory/chat-db');
+  const name = '重复复制昵称';
+  let session = null;
+  const deliveries = [];
+  const watcher = new ClipboardWatcher({
+    config: { selfNicknames: SELF, capture: { readSessionTitle: true } },
+    stripCapture: fakeStrip, sessionReader: async () => session,
+    onBatch: ({ msgs, target, repeat }) => deliveries.push([repeat, ingestMessages(msgs, target, { repeat })])
+  });
+  watcher.running = true;
+  const copy = async () => {
+    watcher._handleClip(chatOf([name, TS_LIN, '重复复制测试']), WIN);
+    await watcher._flushBatches();
+  };
+  await copy();
+  assert.equal(chatDb.getMember(name).remark, '');
+  session = { name: '微信备注', kind: 'contact' };
+  await copy();
+  assert.equal(chatDb.getMember(name).remark, '微信备注');
+  chatDb.updateMember(name, { remark: '手填备注' });
+  await copy();
+  assert.equal(chatDb.getMember(name).remark, '手填备注');
+  assert.equal(chatDb.getMember(name).messages, 1);
+  assert.deepEqual(deliveries, [[false, 1], [true, 0], [true, 0]]);
+  ingestMessages([], { kind: 'contact', name: '不存在的昵称', remark: '不应创建', source: 'window' }, { repeat: true });
+  assert.equal(chatDb.getMember('不存在的昵称'), null);
 });
 
 test('窗口没读出来时保持原来的启发式', async () => {

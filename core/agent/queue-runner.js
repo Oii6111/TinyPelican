@@ -7,12 +7,19 @@ const fs = require('fs');
 const { log } = require('../lib/log');
 const { getPaths } = require('../lib/paths');
 const { readJson, writeJson } = require('../lib/store');
+const { displayName } = require('../lib/display-name.js');
 const { notifyUser } = require('../notify');
 const { runTaskAndWait } = require('./tasks');
 const queue = require('./queue');
 const tasks = require('../memory/stores/tasks');
+const chatDb = require('../memory/chat-db');
 
 const P = getPaths();
+
+// 按身份键（或备注）回查联系人，只为拿备注当显示名；查不到就当没有。
+function lookupMember(key) {
+  try { return chatDb.getMember(key); } catch { return null; }
+}
 
 function buildQueueTaskPrompt(item, config = {}) {
   const lines = [];
@@ -42,7 +49,12 @@ function buildQueueTaskPrompt(item, config = {}) {
 
 // 关系维护类任务：DSH 生成问候语后，推送给用户确认
 async function pushRelationResult(item, output, config) {
-  const label = (item.payload && (item.payload.remark || item.payload.contact)) || item.source.contact || '联系人';
+  // payload.remark 是入队时算好的显示名（relations.js 里已是备注优先）；只有没有它时
+  // 才按身份键回查一次备注。任何一步都别把昵称当成唯一称呼。
+  const payload = item.payload || {};
+  const contact = payload.contact || (item.source && item.source.contact) || '';
+  const member = contact && !String(payload.remark || '').trim() ? (lookupMember(contact) || null) : null;
+  const label = String(payload.remark || '').trim() || (member ? displayName(member) : '') || contact || '联系人';
   const days = (item.payload && item.payload.days) || '';
   const msg = '🦩 关系维护提醒\n你和「' + label + '」已经 ' + days + ' 天没联系了。\n\n💬 DSH 建议：' + String(output || '').trim();
   const notifyResult = await notifyUser({ event: 'relation', title: '🦩 关系维护提醒', message: msg, config });

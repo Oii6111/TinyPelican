@@ -1,9 +1,10 @@
 'use strict';
 
-const tasks = require('../memory/stores/tasks');
-const schedules = require('../memory/stores/schedules');
+const taskStore = require('../memory/stores/tasks');
+const scheduleStore = require('../memory/stores/schedules');
 const { readIntents } = require('../memory/stores/intents');
 const chatDb = require('../memory/chat-db');
+const { readContactRelationshipFields } = require('../memory/stores/contacts');
 
 function compact(item, type) {
   return {
@@ -20,11 +21,11 @@ function compact(item, type) {
 }
 
 function queryRecords(scope = 'overview', { includeDone = false } = {}) {
-  const allTasks = tasks.listTasks();
+  const allTasks = taskStore.listTasks();
   const taskItems = includeDone ? allTasks : allTasks.filter((x) => x.status !== 'done');
   const todos = taskItems.filter((x) => x.type !== 'reminder').map((x) => compact(x, 'todo'));
   const reminders = taskItems.filter((x) => x.type === 'reminder').map((x) => compact(x, 'reminder'));
-  const scheduleItems = schedules.listSchedules().filter((x) => includeDone || x.status !== 'done').map((x) => compact(x, 'schedule'));
+  const scheduleItems = scheduleStore.listSchedules().filter((x) => includeDone || x.status !== 'done').map((x) => compact(x, 'schedule'));
   const pendingIntents = readIntents().filter((x) => x.status === 'pending_confirm').map((x) => compact(x, 'pending_intent'));
   const result = { todos, reminders, schedules: scheduleItems, pendingIntents };
   if (scope === 'todo') return { todos, reminders: [], schedules: [], pendingIntents: [] };
@@ -33,8 +34,6 @@ function queryRecords(scope = 'overview', { includeDone = false } = {}) {
   if (scope === 'pending_intent') return { todos: [], reminders: [], schedules: [], pendingIntents };
   return result;
 }
-
-module.exports = { queryRecords };
 
 function searchChat(query, { contact = '', limit = 50 } = {}) {
   return chatDb.searchMessages(query, { contact, limit });
@@ -56,6 +55,24 @@ function findMentionedContact(message) {
   return new Set(best.map((match) => match.member.id)).size === 1 ? best[0].member : null;
 }
 
-module.exports.searchChat = searchChat;
-module.exports.getContactContext = getContactContext;
-module.exports.findMentionedContact = findMentionedContact;
+function deepContactContext(contactName) {
+  const name = String(contactName || '').trim();
+  const member = name ? chatDb.listMembers('').find(item => item.name === name) : null;
+  if (!member || member.kind === 'group' || member.kind === 'member') return null;
+  const context = chatDb.contactContext(member.name, { limit: 40, hotOnly: false });
+  if (!context) return null;
+  const related = item => item.source?.contact === member.name;
+  const tasksForContact = taskStore.listTasks().filter(related).slice(-30);
+  const schedulesForContact = scheduleStore.listSchedules().filter(related).slice(-30);
+  const intentsForContact = readIntents().filter(item => item.status === 'pending_confirm' && item.contact === member.name).slice(-20);
+  return {
+    contact: { ...context, relationship: readContactRelationshipFields(member) },
+    records: {
+      tasks: tasksForContact.map(({ id, type, title, detail, status, dueAt, nextAt, scheduledStartAt, scheduledEndAt }) => ({ id, type, title, detail, status, dueAt, nextAt, scheduledStartAt, scheduledEndAt })),
+      schedules: schedulesForContact.map(({ id, title, detail, status, startAt, endAt }) => ({ id, title, detail, status, startAt, endAt })),
+      pendingIntents: intentsForContact.map(({ id, type, summary, detail, status, createdAt }) => ({ id, type, summary, detail, status, createdAt }))
+    }
+  };
+}
+
+module.exports = { queryRecords, searchChat, getContactContext, findMentionedContact, deepContactContext };

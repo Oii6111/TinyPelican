@@ -17,6 +17,7 @@ const { WeChatChannel } = require('./channels/weixin/channel');
 const { publicAttachment } = require('./channels/weixin/media');
 const { prepareReply, deliverReply } = require('./channels/weixin/delivery');
 const { ingestMessages, ingestCapturedBatch, describeTarget } = require('./ingest/pipeline');
+const { displayName } = require('./lib/display-name.js');
 const { answerWechatMessage } = require('./agent/wechat-reply');
 const { formatAttachmentContext, WEIXIN_MEDIA_INSTRUCTIONS } = require('./agent/dsh-reply');
 const { historyEventList } = require('./agent/event-utils');
@@ -267,15 +268,20 @@ async function main() {
           }
           return result;
         })
-        : Promise.resolve({ added: repeat ? 0 : ingestMessages(msgs, target || contact) });
+        : Promise.resolve({ added: ingestMessages(msgs, target || contact, { repeat }) });
 
       archiving.then(({ added }) => {
         if (!added) return;
         triggerIntent();
-        const newContactText = !hadContact && batchName && !isGroup
-          ? `\n识别到新联系人「${batchName}」，请在联系人页面补充备注和描述。`
+        // 新联系人提示是给人看的：有备注就显示备注（batch.remark 来自采集侧/库里的备注）。
+        // 只有「从没备注过」的才会是刚识别出的昵称，那句「补充备注」提示仍然成立。
+        const newContactLabel = !hadContact && batchName && !isGroup
+          ? (displayName({ name: batchName, remark: batch.remark }) || batchName)
           : '';
-        notifyUser({ event: 'captureComplete', config: cfg, title: '聊天记录已录入', message: `已录入 ${added} 条聊天记录${batchName ? `，${batch.label}：${batchName}` : ''}。${newContactText}` })
+        const newContactText = newContactLabel
+          ? `\n识别到新联系人「${newContactLabel}」，请在联系人页面补充备注和描述。`
+          : '';
+        notifyUser({ event: 'captureComplete', config: cfg, title: '聊天记录已录入', message: `已录入 ${added} 条聊天记录${newContactLabel ? `，${batch.label}：${newContactLabel}` : ''}。${newContactText}` })
           .catch((e) => log('warn', 'capture', '录入完成通知失败：' + String((e && e.message) || e)));
       }).catch((e) => {
         log('error', 'capture', '归档失败：' + String((e && e.message) || e));

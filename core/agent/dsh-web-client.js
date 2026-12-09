@@ -9,7 +9,11 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { createConnection } = require('node:net');
+const { execFile, spawn } = require('child_process');
+const { promisify } = require('node:util');
+const runNative = promisify(execFile);
+const { setTimeout: delay } = require('node:timers/promises');
 const { findDshBin, buildDshEnv, writeGeneratedDshSettings, DEFAULT_DSH_HOME } = require('./dsh-client');
 const webAuth = require('./dsh-web-auth');
 const systemProxy = require('../net/system-proxy');
@@ -44,16 +48,17 @@ function nextRpcId() {
 // 带鉴权的 POST：cookie 走缓存（或令牌兑换）；401 时兑换一次再重试。
 // 网络层失败（DSH 还没起来 / 刚被重启）会先等它就绪再重试——这是「DSH 没拉起」最常见的表现：
 // isReachable 探测通过、但真正请求时连接被拒（fetch failed）。
-async function postJson(base, endpoint, message, { timeoutMs = 0, allowReload = true } = {}) {
+async function postJson(base, endpoint, message, { timeoutMs = 0, allowReload = true, refreshCookie = true, signal } = {}) {
   const url = `${normalizeBase(base)}/api/${endpoint}`;
   const send = () => {
+    signal?.throwIfAborted();
     const headers = { 'Content-Type': 'application/json' };
     const cookie = webAuth.cookieFor(base);
     if (cookie) headers.Cookie = cookie;
-    const init = { method: 'POST', headers, body: JSON.stringify(message) };
+    const init = { method: 'POST', headers, body: JSON.stringify(message), signal };
     if (timeoutMs > 0) {
       const ctrl = new AbortController();
-      init.signal = ctrl.signal;
+      init.signal = signal ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal;
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       if (timer.unref) timer.unref();
     }
@@ -64,13 +69,13 @@ async function postJson(base, endpoint, message, { timeoutMs = 0, allowReload = 
   try {
     res = await send();
   } catch (e) {
-    if (!allowReload) throw e;
+    if (!allowReload || signal?.aborted) throw e;
     // 让 DSH 有机会起来（或等已经在后台启动中的那次完成），再重试一次
     await ensureWebReady({ base, waitMs: 60000 });
     res = await send();
   }
-  if (res.status === 401) {
-    const cookie = await webAuth.ensureCookie({ base, force: true });
+  if (res.status === 401 && refreshCookie) {
+    const cookie = await webAuth.ensureCookie({ base, force: true, signal });
     if (cookie) res = await send();
   }
   return res;
@@ -107,14 +112,15 @@ async function readEnvelope(res) {
     : {
       ok: false,
       status: res.status,
+      code: data.result?.error?.code || '',
       error: (data.result && data.result.error && (data.result.error.message || JSON.stringify(data.result.error))) || 'DSH Web API 业务失败'
     };
 }
 
 // Typert Remote 调用：参数名各控制器不统一（request / _request），按服务端提示自动纠正并记住
-async function rpcV2(namespace, method, request = {}, base = DEFAULT_BASE) {
+async function rpcV2(namespace, method, request = {}, base = DEFAULT_BASE, signal) {
   const endpoint = `${namespace}/${method}`;
-  const call = (param) => postJson(base, endpoint, envelopeV2(endpoint, request, param)).then(readEnvelope);
+  const call = (param) => postJson(base, endpoint, envelopeV2(endpoint, request, param), { signal, allowReload: !signal }).then(readEnvelope);
 
   let result = await call(paramNames.get(endpoint) || 'request');
   const missing = !result.ok && /missing "([_A-Za-z][\w]*)"/.exec(result.error || '');
@@ -126,6 +132,103 @@ async function rpcV2(namespace, method, request = {}, base = DEFAULT_BASE) {
     return { ...result, error: `${result.error}（DSH WebUI 接口不存在：请把 dsh 升级到 0.1.5 及以上）` };
   }
   return result;
+}
+
+async function rpcV2WithoutArgs(namespace, method, base = DEFAULT_BASE, signal) {
+  const endpoint = `${namespace}/${method}`;
+  const message = { type: 'client-request', rpcId: nextRpcId(), method: endpoint, payload: { args: {} } };
+  return readEnvelope(await postJson(base, endpoint, message, { signal, allowReload: false }));
+}
+
+async function defaultWorkspaceDirectory(signal) {
+  const lookup = {
+    win32: ['powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Environment]::GetFolderPath([Environment+SpecialFolder]::MyDocuments, [Environment+SpecialFolderOption]::DoNotVerify)']],
+    darwin: ['osascript', ['-e', 'POSIX path of (path to documents folder from user domain without folder creation)']],
+    linux: ['xdg-user-dir', ['DOCUMENTS']]
+  }[process.platform];
+  if (!lookup) throw new Error('当前系统没有可用的文档目录。');
+  const { stdout } = await runNative(...lookup, { signal, timeout: 5000, windowsHide: true, encoding: 'utf8' });
+  const documents = stdout.trimEnd();
+  if (!path.isAbsolute(documents) || (process.platform === 'linux' && documents === require('node:os').homedir())) {
+    throw new Error('当前系统没有可用的文档目录。');
+  }
+  return path.join(documents, 'deepseek-harness', 'default-workspace');
+}
+
+async function initializeDefaultWorkspace({ base = DEFAULT_BASE, signal, resolveDirectory = defaultWorkspaceDirectory, startWeb = ensureWebReady } = {}) {
+  let result;
+  try {
+    result = await rpcV2WithoutArgs('workspace', 'initializeDefault', base, signal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    const target = new URL(base);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) || (error.cause?.code || error.code) !== 'ECONNREFUSED') throw error;
+    const port = Number(target.port || (target.protocol === 'https:' ? 443 : 80));
+    // Start the bundled service once if it was stopped. Use the existing
+    // single-flight startup, without refreshing or restarting a running DSH.
+    const ready = await startWeb({ base, port, signal, waitMs: 60000, refreshSettings: false });
+    if (!ready.ok) {
+      return { ok: false, error: ready.code === 'port-in-use'
+        ? `内置 DSH 端口 ${port} 已被其他进程占用。请关闭占用进程或更换内置 DSH 端口。`
+        : '内置 DSH 尚未就绪，请稍后重试。' };
+    }
+    signal?.throwIfAborted();
+    try {
+      result = await rpcV2WithoutArgs('workspace', 'initializeDefault', base, signal);
+    } catch (retryError) {
+      if (signal?.aborted) throw retryError;
+      return { ok: false, error: '暂时无法连接内置 DSH，请稍后重试。' };
+    }
+  }
+  if (!result.ok) return result;
+  if (result.value == null) {
+    // Older TinyPelican installs created a workspace before DSH could record
+    // its first-use default. Register precisely the same OS Documents folder.
+    let directory;
+    try {
+      directory = await resolveDirectory(signal);
+      signal?.throwIfAborted();
+      await fs.promises.mkdir(directory, { recursive: true });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return { ok: false, error: '无法创建 DSH 默认工作区，请检查系统文档目录。' };
+    }
+    result = await rpcV2('workspace', 'create', { path: directory }, base, signal);
+    if (!result.ok) return result;
+  }
+  const workspace = result.value?.workspace;
+  if (!workspace?.workspaceId || !workspace.path) return { ok: false, error: 'DSH 未返回默认工作区。' };
+  return { ok: true, value: { workspaceId: workspace.workspaceId, path: workspace.path, title: workspace.title || '' } };
+}
+
+function renameSession({ sessionId, title, base = DEFAULT_BASE, signal } = {}) {
+  return rpcV2('session', 'rename', { sessionId, title }, base, signal);
+}
+
+function sessionProjections({ sessionId, base = DEFAULT_BASE, signal } = {}) {
+  return rpcV2('session', 'projections', { sessionId }, base, signal);
+}
+
+// session/create mints a different identity when a named active Session already
+// exists. Inspect it first so a core restart never yields a second reply chat.
+async function ensureNamedSession({ sessionId, workspaceId, cwd, agentPreset = '', base = DEFAULT_BASE, signal } = {}) {
+  const projection = await sessionProjections({ sessionId, base, signal });
+  if (!projection.ok && projection.code !== 'session/not-found') return projection;
+  if (projection.ok && projection.value !== null) {
+    const directory = projection.value?.values?.workingDirectory;
+    if (!directory || !cwd || path.relative(cwd, directory)) {
+      return { ok: false, error: '联系人会话已存在，但不在当前默认工作区。' };
+    }
+    if (agentPreset && projection.value.values.agentPreset !== agentPreset) {
+      return { ok: false, error: '当前会话未使用深度回复预设，无法安全地自动生成建议。' };
+    }
+    return { ok: true, value: { title: projection.value.values.title || '' } };
+  }
+  const created = await rpcV2('session', 'create', { sessionId, workspaceId, ...(agentPreset ? { agentPreset } : {}) }, base, signal);
+  if (!created.ok) return created;
+  if (created.value?.sessionId !== sessionId) return { ok: false, error: 'DSH 返回了不同的联系人会话。' };
+  if (agentPreset && created.value.agentPreset !== agentPreset) return { ok: false, error: 'DSH 未启用深度回复预设。' };
+  return { ok: true, value: { title: '' } };
 }
 
 async function stageFileForSession(sessionId, attachment, base) {
@@ -370,6 +473,77 @@ function failureFromEvent(ev) {
   return '';
 }
 
+// Page backwards until the previous poll's cursor, then process these events
+// chronologically. DSH pages by messages, not turns: a single tool-heavy turn
+// can have more than one page before its final assistant message.
+async function eventsAfter({ sessionId, afterSeq, base, signal }) {
+  const address = { kind: 'session', sessionId };
+  const cursorResult = await rpcV2('session', 'page', { address, throughSeq: Number.MAX_SAFE_INTEGER, maxMessages: 1 }, base, signal);
+  const throughSeq = Number(/past cursor (-?\d+)/.exec(cursorResult.error || '')?.[1]);
+  if (!Number.isSafeInteger(throughSeq)) return { ok: false, error: cursorResult.error || 'DSH 会话记录的游标不可用。' };
+  if (throughSeq < afterSeq) return { ok: false, error: 'DSH 会话记录已变化，请重试。' };
+  if (throughSeq === afterSeq) return { ok: true, throughSeq, events: [] };
+
+  const pages = [];
+  let beforeSeq;
+  do {
+    const page = await rpcV2('session', 'page', { address, throughSeq, beforeSeq, maxMessages: 8 }, base, signal);
+    if (!page.ok) return page;
+    const records = page.value?.records || [];
+    const first = records[0]?.event?.seq;
+    if (!Number.isSafeInteger(first) || (beforeSeq !== undefined && first >= beforeSeq)) {
+      return { ok: false, error: 'DSH 会话记录分页失败。' };
+    }
+    pages.push(records.map(record => record.event).filter(event => event?.seq > afterSeq));
+    beforeSeq = page.value.hasMore && first > afterSeq ? first : undefined;
+  } while (beforeSeq !== undefined);
+  return { ok: true, throughSeq, events: pages.reverse().flat() };
+}
+
+async function promptOwnTurn({ sessionId, text, base = DEFAULT_BASE, signal, pollMs = 400 } = {}) {
+  const projection = await sessionProjections({ sessionId, base, signal });
+  if (!projection.ok) return projection;
+  let cursor = projection.value?.asOfSeq;
+  if (!Number.isSafeInteger(cursor)) return { ok: false, error: 'DSH 会话记录的游标不可用。' };
+  const requestId = nextRpcId();
+  const sent = await rpcV2('session', 'prompt', { sessionId, requestId, mode: 'queue', content: [{ type: 'text', text }] }, base, signal);
+  if (!sent.ok) return sent;
+
+  let observedTurn = null;
+  let ourTurn = null;
+  let includesOtherInput = false;
+  let candidateText = '';
+  let failure = '';
+  while (true) {
+    const page = await eventsAfter({ sessionId, afterSeq: cursor, base, signal });
+    if (!page.ok) return page;
+    for (const event of page.events) {
+      const data = event.data || {};
+      if (event.type === 'turn/start') {
+        observedTurn = data.turn;
+        includesOtherInput = false;
+      } else if (event.type === 'user/message' && data.source?.kind === 'user') {
+        if (data.source.rpcId === requestId && Number.isSafeInteger(observedTurn)) ourTurn = observedTurn;
+        else includesOtherInput = true;
+      }
+      if (ourTurn === null || observedTurn !== ourTurn) continue;
+      const reason = failureFromEvent(event);
+      if (reason) failure = reason;
+      if (event.type === 'assistant/message' && data.turn === ourTurn) {
+        const hasToolCalls = data.message?.content?.some(part => part.type === 'tool-call' || part.type === 'tool_call');
+        candidateText = !data.interrupted && !hasToolCalls ? assistantText(event) || '' : '';
+      }
+      if (event.type === 'turn/end' && data.turn === ourTurn) {
+        if (includesOtherInput) return { ok: false, error: '这次生成与对话中的其他消息合并，请稍后重试。' };
+        if (data.reason?.kind === 'completed' && candidateText) return { ok: true, text: candidateText, sessionId };
+        return { ok: false, error: failure || 'DSH 未完成这次深度回复。' };
+      }
+    }
+    cursor = page.throughSeq;
+    await delay(pollMs, undefined, { signal });
+  }
+}
+
 async function promptAndWait({
   sessionId,
   text,
@@ -534,19 +708,19 @@ async function promptStreaming({
 }
 
 // 微信/任务统一入口：userId 用来派生稳定会话；cwd 默认项目工作区。
-async function ask({ userId, text, cwd = PROJECT_ROOT, timeoutMs = 180000, base = DEFAULT_BASE, initialPrompt = '' } = {}) {
+async function ask({ userId, text, cwd = PROJECT_ROOT, timeoutMs = 180000, base = DEFAULT_BASE, initialPrompt = '', waitForTurnEnd = false } = {}) {
   const sessionId = conversationSessionId(userId, cwd, 'wechat');
-  return promptAndWait({ sessionId, text, cwd, timeoutMs, base, initialPrompt });
+  return promptAndWait({ sessionId, text, cwd, timeoutMs, base, initialPrompt, waitForTurnEnd });
 }
 
 let webChild = null;
 
 // 是否已有 DSH WebUI 在跑。注意：返回 401 也算「在线」——
 // 新版 DSH 只是要鉴权，不能因此判定它没启动、再拉一个起来（会抢端口）。
-async function isReachable(base = DEFAULT_BASE, timeoutMs = 1500) {
+async function isReachable(base = DEFAULT_BASE, timeoutMs = 1500, signal) {
   try {
     // 探测本身不要再触发「拉起 DSH」，否则会递归
-    const res = await postJson(base, 'session/list', envelopeV2('session/list', {}), { timeoutMs, allowReload: false });
+    const res = await postJson(base, 'session/list', envelopeV2('session/list', {}), { timeoutMs, allowReload: false, refreshCookie: false, signal });
     if (res.status === 200 || res.status === 401 || res.status === 403) return true;
     return false;
   } catch {
@@ -605,7 +779,7 @@ function repairPermissionPreset(dshHome, profile = 'web') {
   }
 }
 
-function spawnDshWeb(base, port) {
+function spawnDshWeb(base, port, { bootstrapPlugins = true } = {}) {
   const bin = findDshBin();
   // 打包分发时 Electron 壳会把 DSH_HOME 指到用户数据目录（首次运行由 DSH 自己生成 profile）。
   // 这时把「设置里的模型」写进该 home，并把 API Key 通过环境变量传给 DSH，
@@ -621,10 +795,9 @@ function spawnDshWeb(base, port) {
   const preset = ensureAgentPreset({ dshHome, dshBin: bin });
   const patch = ensureSystemPromptPatch({ dshHome, surface: 'web', defaultPreset: preset.ok ? preset.id : '' });
   const patchArgs = patch ? ['--patch', patch] : [];
-  let env = { ...process.env, DSH_HOME: dshHome, ...systemPromptEnv() };
-  try {
-    env = { ...buildDshEnv(dshHome, loadConfig()), ...systemPromptEnv(), DSH_HOME: dshHome };
-  } catch {}
+  // 不能静默回退到父进程环境：否则临时目录配置失败后仍会启动，直到微信调用工具才报错。
+  const env = { ...buildDshEnv(dshHome, loadConfig()), ...systemPromptEnv(), DSH_HOME: dshHome };
+  log('info', 'agent', `内置 DSH 启动环境：workspace=${PROJECT_ROOT} TEMP=${env.TEMP} TMP=${env.TMP}`);
   rememberWebState({
     ok: null, bin, home: dshHome, exitCode: null, error: '', output: '',
     preset: preset.ok ? preset.id : '', presetError: preset.ok ? '' : preset.reason
@@ -654,17 +827,19 @@ function spawnDshWeb(base, port) {
   // 随包内置的 profile 插件（侧栏「插件」页里的「从插件市场安装」入口由它提供）。
   // 必须在 DSH 启动前就位：profile 的 bundle 列表在启动时读取，之后再写要等重启。
   // 失败只记日志，绝不挡住启动——最多少一个入口。
-  try {
-    ensureBundledPlugins({
-      home: dshHome,
-      contentRoot: PROJECT_ROOT,
-      dshBin: bin,
-      profile: 'web',
-      env,
-      log: (level, message) => log(level, 'agent', message)
-    });
-  } catch (error) {
-    log('warn', 'agent', `随包插件自举失败（不影响 DSH 启动）：${String((error && error.message) || error)}`);
+  if (bootstrapPlugins) {
+    try {
+      ensureBundledPlugins({
+        home: dshHome,
+        contentRoot: PROJECT_ROOT,
+        dshBin: bin,
+        profile: 'web',
+        env,
+        log: (level, message) => log(level, 'agent', message)
+      });
+    } catch (error) {
+      log('warn', 'agent', `随包插件自举失败（不影响 DSH 启动）：${String((error && error.message) || error)}`);
+    }
   }
   // --expose-internals：DSH 的 web profile 默认 patchReload: live，它的 HMR 插件要求这个 flag，
   //   否则 DSH 会在启动阶段直接崩（--expose-internals is required for HMR service）：全新机器上就是这样。
@@ -732,7 +907,7 @@ async function waitForWeb(base, waitMs) {
     }
     if (await isReachable(base, 800)) {
       // 起来了就用刚抓到的令牌换一次 cookie
-      await webAuth.ensureCookie({ base, force: true });
+      await webAuth.ensureCookie({ base, force: true, signal: AbortSignal.timeout(1500) });
       rememberWebState({ ok: true, error: '' });
       return true;
     }
@@ -743,30 +918,59 @@ async function waitForWeb(base, waitMs) {
   return false;
 }
 
+function unavailablePort(port) {
+  return { ok: false, code: 'port-in-use', error: `DSH 端口 ${port} 已被其他进程占用，请关闭占用进程或设置 XIAOTIHU_DSH_WEB_URL 换一个端口` };
+}
+
+// A non-DSH listener may return an HTTP status that the DSH readiness probe
+// doesn't recognize. Do not start the bundled runtime over that port either.
+function availablePort(base, port, signal) {
+  return new Promise(resolve => {
+    const host = new URL(base).hostname.replace(/^\[|\]$/g, '');
+    const socket = createConnection({ host, port, signal });
+    socket.setTimeout(800, () => { socket.destroy(); resolve(false); });
+    socket.once('connect', () => { socket.destroy(); resolve(false); });
+    socket.once('error', error => resolve(error.code === 'ECONNREFUSED'));
+  });
+}
+
 // 确保 DSH WebUI 可用：已在跑就直接返回；否则拉起一次（单飞，多个调用共享）。
-async function ensureWebReady({ port = DEFAULT_PORT, base = DEFAULT_BASE, waitMs = DSH_START_TIMEOUT_MS } = {}) {
-  refreshDshSettings();
-  if (await isReachable(base, 1200)) {
-    if (webChild && webChild.exitCode === null) return { ok: true, started: false };
-    return { ok: false, error: `DSH 端口 ${port} 已被其他进程占用，请关闭占用进程或设置 XIAOTIHU_DSH_WEB_URL 换一个端口` };
+async function ensureWebReady({ port = DEFAULT_PORT, base = DEFAULT_BASE, waitMs = DSH_START_TIMEOUT_MS, signal, refreshSettings = true } = {}) {
+  signal?.throwIfAborted();
+  if (refreshSettings) refreshDshSettings();
+  const reachable = await isReachable(base, 1200, signal);
+  signal?.throwIfAborted();
+  const ownsRunningChild = () => webChild?.exitCode === null && !webChild.killed;
+  if (reachable) return ownsRunningChild() ? { ok: true, started: false } : unavailablePort(port);
+  if (!refreshSettings && !webLaunchPromise && !ownsRunningChild()) {
+    const available = await availablePort(base, port, signal);
+    signal?.throwIfAborted();
+    if (!available && !webLaunchPromise && !ownsRunningChild()) return unavailablePort(port);
   }
   if (!webLaunchPromise) {
     try {
-      spawnDshWeb(base, port);
+      // The app's normal launch repairs the plugin registry. Request-time
+      // recovery cannot run the synchronous dependency installer.
+      if (!ownsRunningChild()) spawnDshWeb(base, port, { bootstrapPlugins: refreshSettings });
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }
-    webLaunchPromise = waitForWeb(base, DSH_START_TIMEOUT_MS);
+    const startup = waitForWeb(base, DSH_START_TIMEOUT_MS);
+    webLaunchPromise = startup;
+    const clear = () => { if (webLaunchPromise === startup) webLaunchPromise = null; };
+    startup.then(clear, clear);
   }
-  const started = await Promise.race([
-    webLaunchPromise,
-    new Promise((resolve) => setTimeout(() => resolve(false), Math.max(0, waitMs)))
-  ]);
-  if (started) {
-    webLaunchPromise = null;
-    return { ok: true, started: true };
+  const timer = new AbortController();
+  const waitSignal = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;
+  let started;
+  try {
+    started = await Promise.race([webLaunchPromise, delay(Math.max(0, waitMs), false, { signal: waitSignal })]);
+  } finally {
+    timer.abort();
   }
+  if (started) return { ok: true, started: true };
   // 还没起来：保留后台启动，让调用方先失败，稍后再试
+  if (/EADDRINUSE|address already in use/i.test(webState.output)) return unavailablePort(port);
   const detail = webState.error || webState.output || '';
   return {
     ok: false,
@@ -790,6 +994,10 @@ function stopWeb() {
 
 
 module.exports = {
+  initializeDefaultWorkspace,
+  ensureNamedSession,
+  renameSession,
+  promptOwnTurn,
   sessionPrompt,
   promptAndWait,
   promptStreaming,

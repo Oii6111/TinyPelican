@@ -24,6 +24,42 @@ const SCRIPT = path.join(__dirname, 'shot-window-strip.ps1');
 const DEFAULT_STRIP_HEIGHT = 150;
 const MAX_TITLE_BYTES = 4 * 1024 * 1024;
 
+// 截图脚本的退出码（与 shot-window-strip.ps1 保持一致）
+const CAPTURE_EXIT = {
+  NO_WINDOW: 3,
+  EMPTY_RECT: 4,
+  PRINT_WINDOW: 5,
+  BLANK: 6,
+  NOT_VISIBLE: 7
+};
+
+// 退出码/输出 -> 失败类型。7 = 窗口不可见（最小化到托盘、刚启动还没画出来），
+// 属于正常状态，只记 info，不刷 warn——否则每复制一次就多一条「失败」。
+function classifyCaptureExit(code, stdout) {
+  const text = String(stdout || '');
+  if (/^OK /m.test(text)) return 'ok';
+  if (Number(code) === CAPTURE_EXIT.NOT_VISIBLE || /^ERR not-visible/m.test(text)) return 'not-visible';
+  if (Number(code) === CAPTURE_EXIT.BLANK || /^ERR blank/m.test(text)) return 'blank';
+  if (Number(code) === CAPTURE_EXIT.PRINT_WINDOW || /^ERR printwindow/m.test(text)) return 'printwindow';
+  if (Number(code) === CAPTURE_EXIT.NO_WINDOW || /^ERR no-window/m.test(text)) return 'no-window';
+  if (Number(code) === CAPTURE_EXIT.EMPTY_RECT || /^ERR empty-rect/m.test(text)) return 'empty-rect';
+  return 'failed';
+}
+
+// 失败详情。stdout/stderr 必须来自 execFile 的回调参数——error.stdout 是 undefined，
+// 以前就是这里取错了字段，日志里只剩 "Command failed ... | 5"，看不出真实原因。
+// 顺序很重要：原因排在最前面，日志被截断时也不会把 ERR 行切掉。
+function describeCaptureFailure({ error, stdout, stderr } = {}) {
+  return [
+    error && error.code,
+    String(stdout || ''),
+    String(stderr || ''),
+    error && error.killed ? 'killed' : '',
+    error && error.signal,
+    error && error.message
+  ].map((part) => String(part || '').trim()).filter(Boolean).join(' | ');
+}
+
 const TITLE_PROMPT = [
   '这是一张微信电脑版窗口最顶部的截图。',
   '请找出右侧聊天区顶部显示的**会话名**（当前正在和谁聊天：联系人名字，或群聊名称）。',
@@ -43,7 +79,8 @@ function stripPath() {
 }
 
 // 截窗口顶部一条。任何失败都返回 null——这只影响归属精度，不该挡住入库。
-function captureStrip(handle, { stripHeight = DEFAULT_STRIP_HEIGHT, timeoutMs = 8000 } = {}) {
+// execFileImpl 只给测试注入用：默认就是 node 的 execFile。
+function captureStrip(handle, { stripHeight = DEFAULT_STRIP_HEIGHT, timeoutMs = 8000, execFileImpl = execFile } = {}) {
   return new Promise((resolve) => {
     const id = Number(handle);
     if (!Number.isFinite(id) || id <= 0) return resolve(null);
@@ -53,17 +90,19 @@ function captureStrip(handle, { stripHeight = DEFAULT_STRIP_HEIGHT, timeoutMs = 
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const ps = process.platform === 'win32' ? 'powershell.exe' : '';
     if (!ps) return resolve(null);
-    execFile(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT,
+    execFileImpl(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT,
       '-Handle', String(id), '-Out', out, '-StripHeight', String(stripHeight)],
-    { timeout: timeoutMs, windowsHide: true, env: powershellEnv() }, (error, stdout) => {
+    { timeout: timeoutMs, windowsHide: true, env: powershellEnv() }, (error, stdout, stderr) => {
       try {
-        const ok = !error && /^OK /m.test(String(stdout || ''));
-        if (!ok) {
-          // stderr/stdout 都带上：截图失败的原因五花八门（窗口最小化、DPI、权限），
-          // 只留一句 "Command failed" 根本没法查。
-          const detail = [error && error.message, error && error.code, error && error.killed ? 'killed' : '', error && error.signal, error && error.stderr, error && error.stdout]
-            .map((part) => String(part || '').trim()).filter(Boolean).join(' | ');
-          log('warn', 'capture', '截取标题条失败：' + detail.slice(0, 400));
+        const kind = classifyCaptureExit(error && error.code, stdout);
+        if (kind !== 'ok') {
+          const detail = describeCaptureFailure({ error, stdout, stderr });
+          if (kind === 'not-visible') {
+            // 窗口隐藏/最小化：截不到是预期的，不是故障
+            log('info', 'capture', '窗口不可见，跳过会话名截图：' + detail.slice(0, 200));
+          } else {
+            log('warn', 'capture', `截取标题条失败（${kind}）：` + detail.slice(0, 400));
+          }
           try { fs.unlinkSync(out); } catch {}
           return resolve(null);
         }
@@ -144,5 +183,6 @@ async function readSessionTitle(handle, config, { stripHeight = DEFAULT_STRIP_HE
 
 module.exports = {
   captureStrip, readTitleFromBytes, readSessionTitle, canReadSessionTitle, parseTitleJson, normalizeTitle,
+  classifyCaptureExit, describeCaptureFailure, CAPTURE_EXIT,
   TITLE_PROMPT, DEFAULT_STRIP_HEIGHT
 };

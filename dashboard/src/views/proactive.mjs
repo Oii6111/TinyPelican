@@ -117,7 +117,12 @@ export function mount(container, ctx) {
   window.addEventListener('calendar:changed', loadStats);
 
   return {
-    show() { loadAll(); },
+    show(params) {
+      loadAll();
+      // 首页的「待确认」胶囊直接落到对应标签页；未知 tab 保持默认的「全部安排」。
+      const tab = params && params.tab;
+      if (TABS.some(item => item.id === tab)) switchTab(tab);
+    },
     hide() {
       if (calendarView && typeof calendarView.hide === 'function') calendarView.hide();
       if (taskView && typeof taskView.hide === 'function') taskView.hide();

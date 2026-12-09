@@ -298,7 +298,7 @@ export function mount(container, ctx = {}) {
       el('div', { class: 'field' }, replySaveBtn, ' ', replyMsg)
     ),
     replyTabs.pane('persona',
-      el('div', { class: 'desc', text: '思考模式结合人设与累计聊天总结；快速模式仅使用画像和近期聊天。留空使用默认自然口吻。' }),
+      el('div', { class: 'desc', text: '深度思考会在这位联系人的专属对话中参考你的人设、社交目的和聊天记录。留空使用默认自然口吻。' }),
       field('人设描述', personaInput, '写下你的身份、常用语气、表达习惯和需要避开的表达；不要填写 API Key 等敏感信息。'),
       el('div', { class: 'field' }, personaSaveBtn, ' ', personaMsg)
     )

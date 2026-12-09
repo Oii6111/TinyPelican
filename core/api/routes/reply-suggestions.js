@@ -67,6 +67,7 @@ module.exports = (router, ctx) => {
     const body = await readJsonBody(ctx, req);
     const result = await generateReplySuggestions({
       newTopic: true,
+      expectedId: body.expectedId,
       direction: body.direction || 'history',
       deep: !!body.deep,
       config: loadConfig()
@@ -90,6 +91,7 @@ module.exports = (router, ctx) => {
 
     const result = await generateReplySuggestions({
       hint,
+      expectedId: body.expectedId,
       rotate,
       deep,
       config: loadConfig()
@@ -111,7 +113,8 @@ module.exports = (router, ctx) => {
       return ctx.json(res, 400, { ok: false, error: '建议不存在或已失效', suggestion: null, pending: null });
     }
 
-    const result = await regenerateRemaining({ deep: !!body.deep, config: loadConfig() });
+    const hint = typeof body.hint === 'string' ? body.hint.slice(0, 200) : '';
+    const result = await regenerateRemaining({ deep: !!body.deep, hint, config: loadConfig() });
     if (!result || !result.ok) {
       const error = (result && result.error) || '重写失败';
       log('warn', 'reply', '重写剩余消息失败：' + error);

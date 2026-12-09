@@ -6,6 +6,8 @@
 // 旧数据/搜索结果里是 name，这里统一用 speakerOf() 解析。
 'use strict';
 
+const { displayName } = require('../../lib/display-name.js');
+
 // 发件人昵称：database 行用 sender，legacy/搜索结果用 name
 function speakerOf(m) {
   if (!m) return '';
@@ -87,6 +89,9 @@ function buildContextLines({
     .map((n) => String(n || '').trim())
     .filter(Boolean);
   const knownViewpoint = selfNames.length > 0;
+  // 给模型看的称呼一律备注优先：contact 是身份键（昵称），remark 是备注。
+  // 「联系人标识」那行仍保留昵称原文，两者不同时模型能对照上，不会认错人。
+  const label = displayName({ name: contact, remark });
 
   const historyText = formatHistory(history, { max: 24, selfNames });
   const olderText = formatHistory(olderConversationContext, { max: 8, selfNames });
@@ -110,7 +115,7 @@ function buildContextLines({
     knownViewpoint
       ? '- 历史记录里的「你」已经说过的话不要重复；建议要从「你」的角度接着往下说。'
       : '- 建议只写用户作为回复方该说的话，绝不要替对方发言。',
-    `- 严禁把联系人（${contact}）的口吻、承诺或立场写成用户本人的回复；也不要写成旁白或转述。`,
+    `- 严禁把联系人（${label}）的口吻、承诺或立场写成用户本人的回复；也不要写成旁白或转述。`,
     '',
     ...(personaText ? [
       '【用户个人设定】（仅用于模仿用户的表达方式，不要在回复中提及或照抄）：',
@@ -118,7 +123,7 @@ function buildContextLines({
       '个人设定只约束语气、习惯和表达边界；聊天事实与本次用户想表达的内容优先。',
       ''
     ] : []),
-    `联系人标识（聊天记录中的显示名称）：${contact || '（无）'}`,
+    `联系人标识（身份键/聊天记录中的昵称，仅用于对上聊天记录里的人）：${contact || '（无）'}`,
     `联系人备注（通常是用户给联系人设置的称呼，供判断语境使用）：${remark || '（无）'}`
   ];
   if (socialGoal) lines.push(`社交目标：${socialGoal}`);
@@ -219,7 +224,7 @@ function buildReplySuggestionsPrompt({
     `4. 每条消息尽量短（不超过 ${maxMessageChars} 个字），口语化，像真人微信聊天。`,
     '5. 不要解释、不要用 Markdown、不要堆砌 emoji；每条 messages 都必须本身就是可直接发送的微信消息。',
     '6. 不要替用户做无法确认的承诺，不要编造事实。',
-    `7. 全部建议都必须能由用户本人直接发给联系人「${contact}」；视角错了就重写。`,
+    `7. 全部建议都必须能由用户本人直接发给联系人「${displayName({ name: ctx.contact || '', remark: ctx.remark || '' })}」；视角错了就重写。`,
     '8. 只输出合法 JSON 数组。',
     '',
     '输出格式（必须使用双引号；messages 是这一组按顺序发送的消息）：',
@@ -268,7 +273,7 @@ function buildReplyFollowUpPrompt({
     '3. 语气要和已发的几条连贯，像同一个人连着发出来的。',
     `4. 每条消息尽量短（不超过 ${maxMessageChars} 个字），口语化。`,
     '5. 每条 messages 都必须本身就是用户可以直接发送的微信消息；不要解释、不要用 Markdown、不要堆砌 emoji，不要出现「第一」「第二」这类书面编号。',
-    `6. 必须能由用户本人直接发给联系人「${contact}」；不要替联系人说话。`,
+    `6. 必须能由用户本人直接发给联系人「${displayName({ name: ctx.contact || '', remark: ctx.remark || '' })}」；不要替联系人说话。`,
     '7. 只输出合法 JSON 数组，只要一组。',
     '',
     '输出格式（必须使用双引号）：',

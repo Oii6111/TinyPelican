@@ -30,6 +30,8 @@ public struct XTHRECT {
 public static class XTHClipboard {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out XTHRECT rect);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -149,7 +151,8 @@ while ($true) {
 
         $handle = 0
         $procId = 0
-        $pname = '-'
+        # Keep unknown empty until all fallbacks finish; '-' is only the wire placeholder.
+        $pname = ''
         if ($nativeAvailable) {
             try {
                 $handlePtr = [XTHClipboard]::GetForegroundWindow()
@@ -174,7 +177,10 @@ while ($true) {
         # 宁可漏认也不要从聊天记录窗口里读出假的会话名。
         if (-not $pname -and $handle -ne 0) {
             try {
-                if ([XTHClipboard]::IsWindow($handlePtr)) {
+                # 只对「可见且未最小化」的窗口做类名/标题兜底：隐藏的 Qt 窗口
+                # （微信的托盘/工具窗口，标题同样是 Weixin）截不到任何像素，
+                # 认领它只会让截图每次都失败。
+                if ([XTHClipboard]::IsWindow($handlePtr) -and [XTHClipboard]::IsWindowVisible($handlePtr) -and -not [XTHClipboard]::IsIconic($handlePtr)) {
                     $wclass = [XTHClipboard]::ClassNameOf($handlePtr)
                     $wtitle = [XTHClipboard]::TitleOf($handlePtr)
                     $classOk = $wclass -match '^(?:Qt\d+QWindowIcon|mmui::MainWindow|WeChatMainWndForPC|WeChatMainWnd)$'

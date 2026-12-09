@@ -85,38 +85,62 @@ function senderOf(message) {
   return typeof value === 'object' ? (value.name || value.address || '未知发件人') : value;
 }
 
+const CATEGORY_LABEL = { important: '重要', ads: '广告', noise: '噪音', unknown: '待分类' };
+const CATEGORY_CLASS = { important: 'info', ads: 'muted', noise: 'muted', unknown: 'warn' };
+const CATEGORY_FILTERS = [['all', '全部'], ['important', '重要'], ['unknown', '待分类'], ['ads', '广告'], ['noise', '噪音']];
+
 export function mountInbox(container, ctx) {
   container.className = `view${container.className ? ' ' + container.className : ''}`;
   const status = el('span', { class: 'badge warn', text: '读取状态中' });
-  const list = el('div');
-  const important = el('input', { type: 'checkbox' });
+  const list = el('div', { class: 'email-list' });
+  let category = 'all';
+  const filters = el('div', { class: 'email-filters', role: 'tablist', 'aria-label': '按分类筛选' },
+    ...CATEGORY_FILTERS.map(([value, label]) => el('button', {
+      type: 'button', class: 'chip' + (value === category ? ' active' : ''), 'data-category': value, text: label,
+      onclick: () => { category = value; filters.querySelectorAll('.chip').forEach((chip) => chip.classList.toggle('active', chip.getAttribute('data-category') === value)); load(); }
+    })));
+  const important = el('input', { type: 'checkbox', id: 'email-important-only' });
   const loadButton = el('button', { class: 'btn btn-ghost btn-sm', text: '刷新' });
   const syncButton = el('button', { class: 'btn btn-ghost btn-sm', text: '立即同步' });
   const testButton = el('button', { class: 'btn btn-ghost btn-sm', text: '测试连接' });
   loadButton.onclick = load; syncButton.onclick = sync; testButton.onclick = test; important.onchange = load;
-  container.append(el('div', { class: 'card' },
-    el('div', { class: 'row', style: 'align-items:center;justify-content:space-between;' },
-      el('div', {}, el('h2', { text: '收件箱' }), el('div', { class: 'desc', text: '未知分类会交给 Agent 再读一遍。' })), status),
-    el('div', { class: 'actions' }, loadButton, syncButton, testButton,
-      el('label', { class: 'inline-check' }, important, el('span', { text: '只看重要邮件' })),
-      el('button', { class: 'btn btn-primary btn-sm', text: '新邮件', onclick: () => ctx.navigate('email-compose') })), list));
+  container.append(el('div', { class: 'card email-inbox-card' },
+    el('div', { class: 'email-inbox-head' },
+      el('div', {}, el('h2', { text: '收件箱' }), el('div', { class: 'desc', text: '未知分类会交给 Agent 再读一遍。' })),
+      el('div', { class: 'email-inbox-head-actions' }, status,
+        el('button', { class: 'btn btn-primary btn-sm', text: '新邮件', onclick: () => ctx.navigate('email-compose') }))),
+    el('div', { class: 'email-toolbar' },
+      filters,
+      el('div', { class: 'email-toolbar-right' },
+        el('label', { class: 'inline-check', for: 'email-important-only' }, important, el('span', { text: '只看重要邮件' })),
+        loadButton, syncButton, testButton)),
+    list));
 
   async function load() {
     status.textContent = '加载中'; status.className = 'badge warn'; empty(list);
     try {
       const result = await api.email.messages({ limit: 50, ...(important.checked ? { important: true } : {}) });
-      const messages = Array.isArray(result) ? result : (result?.messages || result?.items || []);
+      let messages = Array.isArray(result) ? result : (result?.messages || result?.items || []);
+      if (category !== 'all') messages = messages.filter((message) => String(message.category || message.analysis?.category || 'unknown') === category);
       if (!messages.length) { status.textContent = important.checked ? '暂无重要邮件' : '暂无邮件'; list.append(el('div', { class: 'empty', text: '还没有符合条件的邮件。' })); return; }
       status.textContent = `${messages.length} 封邮件`; status.className = 'badge info';
       for (const message of messages) {
-        const category = String(message.category || message.analysis?.category || 'unknown');
-        const categoryClass = category === 'important' ? 'info' : (category === 'ads' || category === 'noise' ? 'muted' : 'warn');
+        const cat = String(message.category || message.analysis?.category || 'unknown');
+        const categoryClass = CATEGORY_CLASS[cat] || 'warn';
+        const categoryLabel = CATEGORY_LABEL[cat] || cat;
         const body = createEmailBody(message);
-        const item = el('details', { class: 'item-card email-memory-item' },
-          el('summary', {}, el('strong', { text: message.subject || '无主题' }), el('span', { class: 'muted', text: `  ${senderOf(message)}  ${fmtTime(message.date || message.receivedAt || message.ts)}` }), el('span', { class: `badge ${categoryClass}`, text: category })),
-          message.summary ? el('div', { class: 'meta', text: message.summary }) : null, body,
-          message.contact ? el('div', { class: 'meta', text: `联系人：${message.contact}` }) : null,
-          message.attachments?.length ? el('div', { class: 'meta', text: `附件：${message.attachments.map((x) => x.filename || x.name || x).join(', ')}` }) : null);
+        const item = el('details', { class: 'email-item' },
+          el('summary', { class: 'email-item-summary' },
+            el('span', { class: `badge ${categoryClass}`, text: categoryLabel }),
+            el('div', { class: 'email-item-head' },
+              el('strong', { class: 'email-item-subject', text: message.subject || '无主题' }),
+              el('span', { class: 'email-item-from', text: senderOf(message) }),
+              message.summary ? el('span', { class: 'email-item-summary-text', text: message.summary }) : null),
+            el('time', { class: 'email-item-time', text: fmtTime(message.date || message.receivedAt || message.ts) })),
+          el('div', { class: 'email-item-detail' },
+            body,
+            message.contact ? el('div', { class: 'meta', text: `联系人：${message.contact}` }) : null,
+            message.attachments?.length ? el('div', { class: 'meta', text: `附件：${message.attachments.map((x) => x.filename || x.name || x).join(', ')}` }) : null));
         item.addEventListener('toggle', () => { if (item.open) body.load?.(); });
         list.append(item);
       }
@@ -130,14 +154,23 @@ export function mountInbox(container, ctx) {
 export function mountCompose(container, ctx) {
   container.className = `view${container.className ? ' ' + container.className : ''}`;
   const status = el('span', { class: 'muted', role: 'status' });
-  const to = el('input', { class: 'input', type: 'email', placeholder: '收件人 *' });
+  const to = el('input', { class: 'input', type: 'email', placeholder: '例如：friend@example.com' });
   const cc = el('input', { class: 'input', type: 'text', placeholder: '抄送，可选' });
-  const subject = el('input', { class: 'input', placeholder: '主题 *' });
-  const text = el('textarea', { class: 'input', rows: 10, placeholder: '纯文本正文 *' });
-  const html = el('textarea', { class: 'input', rows: 5, placeholder: 'HTML 正文，可选' });
-  const send = el('button', { class: 'btn btn-primary btn-sm', text: '发送邮件' });
-  container.append(el('div', { class: 'card' }, el('div', { class: 'actions' }, el('button', { class: 'btn btn-ghost btn-sm', text: '返回收件箱', onclick: () => ctx.navigate('email-inbox') })), el('h2', { text: '新邮件' }), el('div', { class: 'desc', text: '只在你点击发送后发出，不会自动回复或群发。' }),
-    el('div', { class: 'field' }, el('label', { text: '收件人 *' }), to), el('div', { class: 'field' }, el('label', { text: '抄送' }), cc), el('div', { class: 'field' }, el('label', { text: '主题 *' }), subject), el('div', { class: 'field' }, el('label', { text: '纯文本正文 *' }), text), el('div', { class: 'field' }, el('label', { text: 'HTML 正文（可选）' }), html), el('div', { class: 'field' }, send, ' ', status)));
+  const subject = el('input', { class: 'input', placeholder: '写一个主题' });
+  const text = el('textarea', { class: 'input email-compose-textarea', rows: 12, placeholder: '纯文本正文' });
+  const html = el('textarea', { class: 'input email-compose-textarea', rows: 6, placeholder: '如果需要带格式的正文，可以在这里粘贴 HTML（可选）' });
+  const send = el('button', { class: 'btn btn-primary', text: '发送邮件' });
+  container.append(el('div', { class: 'card email-compose-card' },
+    el('div', { class: 'email-compose-head' },
+      el('button', { class: 'btn btn-ghost btn-sm', text: '← 返回收件箱', onclick: () => ctx.navigate('email-inbox') })),
+    el('h2', { text: '新邮件' }), el('div', { class: 'desc', text: '只在你点击发送后发出，不会自动回复或群发。' }),
+    el('div', { class: 'email-compose-grid' },
+      el('div', { class: 'field' }, el('label', { text: '收件人' }), to),
+      el('div', { class: 'field' }, el('label', { text: '抄送' }), cc)),
+    el('div', { class: 'field' }, el('label', { text: '主题' }), subject),
+    el('div', { class: 'field' }, el('label', { text: '正文' }), text),
+    el('details', { class: 'email-compose-html' }, el('summary', { text: 'HTML 正文（可选）' }), html),
+    el('div', { class: 'email-compose-footer' }, send, status)));
   send.onclick = async () => {
     if (!to.value.trim() || !subject.value.trim() || (!text.value.trim() && !html.value.trim())) { status.textContent = '请填写收件人、主题和正文。'; return; }
     send.disabled = true; status.textContent = '发送中…';

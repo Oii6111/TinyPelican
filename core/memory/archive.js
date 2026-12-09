@@ -96,6 +96,24 @@ function* pages(name, limit = 300) {
   } finally { db.close(); }
 }
 
+function search(name, query, { limit = 30, offset = 0 } = {}) {
+  const keyword = String(query || '').trim();
+  if (!keyword || !exists(name)) return { total: 0, messages: [] };
+  const size = Math.max(1, Math.min(Math.trunc(Number(limit)) || 30, 100));
+  const start = Math.max(0, Math.trunc(Number(offset)) || 0);
+  const db = new DatabaseSync(archivePath(name), { readOnly: true });
+  try {
+    const columns = new Set(db.prepare('PRAGMA table_info(message)').all().map(column => column.name));
+    const source = columns.has('source') ? 'source' : "'' AS source";
+    const owner = columns.has('is_owner') ? 'is_owner' : 'NULL AS is_owner';
+    const time = columns.has('ts_ms') ? 'ts_ms' : 'chat_time(ts)';
+    if (!columns.has('ts_ms')) db.function('chat_time', messageTime);
+    const total = Number(db.prepare('SELECT COUNT(*) AS total FROM message WHERE instr(content, ?) > 0').get(keyword).total);
+    const rows = db.prepare(`SELECT id, sender, sender AS name, ts, type, content, ${source}, ${owner}
+      FROM message WHERE instr(content, ?) > 0 ORDER BY ${time} DESC, id DESC LIMIT ? OFFSET ?`).all(keyword, size, start);
+    return { total, messages: rows.reverse() };
+  } finally { db.close(); }
+}
 function all(name) { return [...pages(name)].flat(); }
 
 function stats(name) {
@@ -125,4 +143,4 @@ function append(name, rows) {
 
 function remove(name) { try { fs.rmSync(archivePath(name), { force: true }); fs.rmSync(archivePath(name) + '-wal', { force: true }); fs.rmSync(archivePath(name) + '-shm', { force: true }); } catch {} }
 
-module.exports = { RETENTION_DAYS, messageTime, ensureMessageTime, archivePath, exists, senderFlags, list, all, stats, pages, append, remove, duplicateReader };
+module.exports = { RETENTION_DAYS, messageTime, ensureMessageTime, archivePath, exists, senderFlags, list, search, all, stats, pages, append, remove, duplicateReader };

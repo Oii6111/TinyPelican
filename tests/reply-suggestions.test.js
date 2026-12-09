@@ -15,6 +15,8 @@ const internalClipboard = require('../core/capture/internal-clipboard');
 const { latestTextMessage, normalizePlans, canSuggest, generateReplySuggestions, regenerateRemaining } = require('../core/reply/suggestions');
 const { buildReplySuggestionsPrompt } = require('../core/engine/prompts/reply-suggestions');
 const store = require('../core/reply/suggestion-store');
+const deepSession = require('../core/agent/deep-reply-session');
+const chatDb = require('../core/memory/chat-db');
 const { applyPlan, applyNext, resetSequence, describeFailure } = require('../core/reply/window-paste');
 
 test('剪贴板传感器新/旧格式解析', () => {
@@ -468,33 +470,68 @@ function deepseekMockConfig(port, rs = {}) {
   };
 }
 
-test('快速明确关闭思考，深度明确开启思考且仍保持简短', async () => {
-  const seen = [];
+test('快速直连配置的模型，显式深度重写使用联系人的 DSH 对话并沿用浮窗格式', async t => {
+  const fastRequests = [];
   const srv = await startMockModel((prompt, payload) => {
-    seen.push({ prompt, thinking: payload.thinking });
+    fastRequests.push({ prompt, thinking: payload.thinking });
     return '[{"tone":"自然","messages":["好"]}]';
   });
-  const port = srv.address().port;
+  const memberName = 'Hank';
+  chatDb.ingestMessages(memberName, []);
+  chatDb.updateMember(memberName, { remark: '测试同事', socialGoal: '约好面谈时间' });
+  const ask = t.mock.method(deepSession, 'askDeepReply', async () => ({ ok: true,
+    text: '```json\n[{"tone":"自然","messages":["明天下午见？"]}]\n```' }));
   try {
     seedSuggestion();
-    const fast = await generateReplySuggestions({ hint: '随便回一下', config: deepseekMockConfig(port) });
+    const config = deepseekMockConfig(srv.address().port);
+    const fast = await generateReplySuggestions({ hint: '随便回一下', config });
     assert.strictEqual(fast.ok, true, fast.error);
-    seedSuggestion();
-    const deep = await generateReplySuggestions({ hint: '随便回一下', deep: true, config: deepseekMockConfig(port) });
+    assert.deepStrictEqual(fastRequests[0].thinking, { type: 'disabled' });
+    assert.strictEqual(ask.mock.callCount(), 0);
+    const deep = await generateReplySuggestions({ hint: '随便回一下', expectedId: fast.suggestion.id, deep: true, config });
     assert.strictEqual(deep.ok, true, deep.error);
+    assert.strictEqual(fastRequests.length, 1);
+    assert.strictEqual(ask.mock.callCount(), 1);
+    const request = ask.mock.calls[0].arguments[0];
+    assert.strictEqual(request.contactId, chatDb.getMember(memberName).id);
+    assert.strictEqual(request.contact, memberName);
+    assert.strictEqual(request.remark, '测试同事');
+    assert.match(request.prompt, /约好面谈时间/);
+    assert.match(request.prompt, /随便回一下/);
+    assert.strictEqual(deep.suggestion.deep, true);
+    assert.deepStrictEqual(deep.suggestion.plans, [{ tone: '自然', messages: ['明天下午见？'] }]);
+    assert.strictEqual(deep.suggestion.canPaste, true);
+    const stale = await generateReplySuggestions({ expectedId: fast.suggestion.id, rotate: true, deep: true, config });
+    assert.strictEqual(stale.ok, false);
+    assert.strictEqual(ask.mock.callCount(), 1);
+  } finally { srv.close(); }
+});
 
-    // 快速模式：关思考 + 收紧上限
-    assert.deepStrictEqual(seen[0].thinking, { type: 'disabled' }, '快速模式要关掉模型思考');
-    assert.ok(seen[0].prompt.includes('每组包含 1~4 条消息'));
-    assert.ok(seen[0].prompt.includes('不超过 40 个字'));
-
-    // 深度思考：不传关思考参数（走模型默认的思考模式）+ 放宽上限
-    assert.deepStrictEqual(seen[1].thinking, { type: 'enabled' });
-    assert.ok(seen[1].prompt.includes('每组包含 1~4 条消息'));
-    assert.ok(seen[1].prompt.includes('不超过 40 个字'));
-  } finally {
-    srv.close();
-  }
+test('DSH 失败、无效输出或等待期间切换联系人时不覆盖当前卡片', async t => {
+  chatDb.ingestMessages('Hank', []);
+  const config = { capture: { enabled: true, replySuggestions: { enabled: true } } };
+  seedSuggestion();
+  const original = store.getCurrent();
+  const ask = t.mock.method(deepSession, 'askDeepReply', async () => ({ ok: false, error: 'DSH 连接中断' }));
+  const failed = await generateReplySuggestions({ rotate: true, deep: true, config });
+  assert.strictEqual(failed.ok, false);
+  assert.match(failed.error, /DSH/);
+  assert.strictEqual(store.getCurrent(), original);
+  ask.mock.mockImplementation(async () => ({ ok: true, text: '没有可用的方案' }));
+  assert.strictEqual((await generateReplySuggestions({ rotate: true, deep: true, config })).ok, false);
+  assert.strictEqual(store.getCurrent(), original);
+  let finish;
+  ask.mock.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const running = generateReplySuggestions({ deep: true, rotate: true, config });
+  assert.strictEqual(store.getPending().mode, 'deep');
+  original.expiresAt = Date.now() - 1;
+  assert.strictEqual(store.getCurrent(), original, '浮窗轮询不能让正在生成的深度回复过期');
+  store.invalidate();
+  const newer = { ...original, id: store.createId(), contact: '另一人', expiresAt: Date.now() + 60000 };
+  store.replaceSuggestion(newer);
+  finish({ ok: true, text: '[{"messages":["旧结果"]}]' });
+  assert.strictEqual((await running).ok, false);
+  assert.strictEqual(store.getCurrent(), newer);
 });
 
 test('生成中：先把 pending 挂出来（浮窗先显示“思考中”），返回后清掉', async () => {

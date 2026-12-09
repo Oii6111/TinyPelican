@@ -133,7 +133,7 @@ function transcript(value, { pasted = false } = {}) {
 // roles: { 说话人标签: 'self' | 'contact' | 'skip' }；只保留「我」和选定联系人的发言。
 // externalId 由 [录音标识, 段指纹, 出现次数] 组成：同一条笔记重复导入时稳定不变，
 // 即使开始时间被修改过也能认出来（前提是聊天库按 externalId 去重，见 chat-db 的 source 支持）。
-function toMessages(segments, roles, contact, startedAt, recordingId) {
+function toMessages(segments, roles, contact, startedAt, recordingId, source = 'aiworks') {
   const start = noteTime(startedAt);
   if (!Number.isFinite(start)) throw failure('请选择录音的开始时间。');
   if (!roles || typeof roles !== 'object' || Array.isArray(roles)) throw failure('请确认每位说话人的身份。');
@@ -155,7 +155,7 @@ function toMessages(segments, roles, contact, startedAt, recordingId) {
       name: role === 'self' ? '我' : contact,
       ts: new Date(at).toISOString(),
       type: 'text',
-      source: 'aiworks',
+      source,
       isOwner: role === 'self',
       externalId: JSON.stringify([recordingId, signature, occurrence]),
       content: segment.text

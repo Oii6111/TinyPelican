@@ -3,6 +3,7 @@
 // 所有网络访问都走 api.aiworks.*（核心代发），页面本身不直接访问 aiworks.cn。
 import { api } from '../api.mjs';
 import { el } from '../ui.mjs';
+import { displayName } from '../display-name.mjs';
 
 const actions = (...children) => el('div', { class: 'actions', style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;' }, ...children);
 const field = (labelText, control, hint) => el('div', { class: 'field' }, el('label', { text: labelText }), control, hint ? el('div', { class: 'hint', text: hint }) : null);
@@ -90,16 +91,16 @@ export function aiworksImport({ onImported, onBack, textOnly = false }) {
     );
   }
 
-  function pasted(raw = '', initialTime) {
+  function pasted(raw = '', initialTime, source = 'recording_import') {
     const text = el('textarea', { class: 'input', rows: '8', id: 'aiworks-transcript', maxlength: '120000' });
     text.value = raw;
     body.replaceChildren(
       field('转写文本', text),
       el('p', { class: 'hint', text: '粘贴录音产品或 ClawHub 导出的转写。如果文本没有说话人标签，请逐段整理为「我：…」「对方：…」，可在每行开头保留 00:01:23 这样的时间标记。' }),
       actions(button('预览转写', () => run(async () => {
-        const input = { text: text.value };
+        const input = { text: text.value, source };
         const preview = await api.aiworks.previewText(input);
-        await review({ ...preview, createdAt: initialTime, raw: input.text }, input, () => pasted(input.text, initialTime));
+        await review({ ...preview, createdAt: initialTime, raw: input.text }, input, () => pasted(input.text, initialTime, source));
       }), true), textOnly ? null : button(connection?.connected ? '返回云端笔记' : '返回账号连接', () => connection?.connected ? run(() => listNotes(1)) : connectionForm()))
     );
   }
@@ -107,7 +108,7 @@ export function aiworksImport({ onImported, onBack, textOnly = false }) {
   async function review(preview, input, back) {
     const contacts = await api.contacts.list();
     const names = el('datalist', { id: 'aiworks-contacts' }, ...contacts.map(contact =>
-      el('option', { value: contact.name, label: contact.remark || contact.name })));
+      el('option', { value: contact.name, label: displayName(contact) })));
     const contact = el('input', { class: 'input', list: 'aiworks-contacts', maxlength: '120', id: 'aiworks-contact' });
     const start = el('input', { class: 'input', type: 'datetime-local', step: '1', id: 'aiworks-start', value: preview.createdAt ? localInputTime(preview.createdAt) : '' });
     const speakers = [...new Set(preview.segments.map(segment => segment.speaker))];
@@ -132,7 +133,7 @@ export function aiworksImport({ onImported, onBack, textOnly = false }) {
         body.replaceChildren(el('p', { text: result.added ? `已向 ${result.contact} 的聊天记录导入 ${result.added} 段录音转写。` : '所选发言已导入过。' }),
           actions(button('查看聊天记录', () => onImported(result.contact), true), button('继续导入', back)));
       }), true), button('返回', back),
-      button('手动整理文本', () => pasted(preview.raw, preview.createdAt)))
+      button('手动整理文本', () => pasted(preview.raw, preview.createdAt, preview.uid ? 'aiworks' : (input.source || 'recording_import'))))
     );
   }
 

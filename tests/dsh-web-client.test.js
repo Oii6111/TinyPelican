@@ -37,8 +37,8 @@ async function readBody(req) {
 }
 
 // 假 DSH web：新版（v2）+ 鉴权
-function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow = false } = {}) {
-  const state = { authed: false, calls: [], prompts: [], uploads: [], pages: 0 };
+function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow = false, defaultWorkspace = { workspaceId: 'default-ws', path: 'C:\\Users\\Test\\Documents\\deepseek-harness\\default-workspace', title: 'Renamed default' } } = {}) {
+  const state = { authed: false, calls: [], prompts: [], uploads: [], pages: 0, defaultWorkspace, renamed: [], workspaces: [], registry: [], sessions: new Map() };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     // 1) 令牌换 cookie
@@ -73,6 +73,19 @@ function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow
     const args = (body.payload && body.payload.args) || {};
     state.calls.push(endpoint);
 
+    if (endpoint === 'workspace/initializeDefault') {
+      assert.deepStrictEqual(args, {}, 'native default initialization takes no request arguments');
+      return respond(res, state.defaultWorkspace ? { workspace: state.defaultWorkspace } : null);
+    }
+    if (endpoint === 'session/rename') {
+      const request = args.request || args._request;
+      state.renamed.push(request);
+      return respond(res, { title: request.title });
+    }
+    if (endpoint === 'session/projections') {
+      const request = args.request || args._request;
+      return respond(res, state.sessions.get(request.sessionId) || null);
+    }
     if (endpoint === 'session/list') {
       // 真实 0.1.5 这个接口要 _request，这里模拟参数名不一致的自动纠正
       if (!('_request' in args)) return fail(res, 'args fields do not match the descriptor: missing "_request"; unexpected "request"');
@@ -80,11 +93,16 @@ function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow
     }
     if (endpoint === 'workspace/create') {
       const request = args.request || args._request;
-      return respond(res, { workspace: { workspaceId: 'ws-1', path: request.path, title: 'TinyPelican' } });
+      state.workspaces.push(request.path);
+      const existing = state.registry.find(entry => entry.path === request.path);
+      const workspace = existing || { workspaceId: 'ws-1', path: request.path, title: 'default-workspace' };
+      if (!existing) state.registry.push(workspace);
+      return respond(res, { workspace });
     }
     if (endpoint === 'session/create') {
       const request = args.request || args._request;
-      return respond(res, { sessionId: request.sessionId });
+      state.sessions.set(request.sessionId, { asOfSeq: 1, values: { title: null, workingDirectory: state.defaultWorkspace?.path, agentPreset: request.agentPreset } });
+      return respond(res, { sessionId: request.sessionId, agentPreset: request.agentPreset });
     }
     if (endpoint === 'session/prompt') {
       const request = args.request || args._request;
@@ -117,6 +135,144 @@ function startModernDsh({ uploadError = '', missingPromptOnce = false, steerFlow
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, state })));
 }
+
+test('reuses the durable default workspace after a rename, preserving one named session after a restart', async () => {
+  webAuth._resetCache();
+  const { server, state } = await startModernDsh();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ agent: { dsh: { webToken: TOKEN } } }), 'utf8');
+  try {
+    const workspace = await dshWeb.initializeDefaultWorkspace({ base, resolveDirectory() { throw new Error('not legacy'); } });
+    assert.deepStrictEqual(workspace, { ok: true, value: state.defaultWorkspace });
+    assert.deepStrictEqual(state.workspaces, []);
+    const { workspaceId, path: cwd } = workspace.value;
+    const args = { sessionId: 'reply-contact', workspaceId, cwd, agentPreset: 'tinypelican-deep-reply', base };
+    assert.equal((await dshWeb.ensureNamedSession(args)).ok, true);
+    assert.equal((await dshWeb.ensureNamedSession(args)).ok, true);
+    assert.equal(state.calls.filter(call => call === 'session/create').length, 1);
+    assert.equal((await dshWeb.ensureNamedSession({ ...args, agentPreset: 'standard' })).ok, false);
+    const renamed = await dshWeb.renameSession({ sessionId: 'reply-contact', title: '深度回复 · 小林', base });
+    assert.equal(renamed.ok, true);
+    assert.deepStrictEqual(state.renamed, [{ sessionId: 'reply-contact', title: '深度回复 · 小林' }]);
+  } finally { server.close(); }
+});
+
+test('a refused default-workspace request starts the owned service once and retries only that request', async () => {
+  const workspace = { workspaceId: 'native', path: path.join(tmp, 'workspace'), title: 'Default' };
+  let attempts = 0;
+  const server = http.createServer(async (req, res) => {
+    attempts++;
+    assert.equal(req.url, '/api/workspace/initializeDefault');
+    assert.deepStrictEqual((await readBody(req)).payload.args, {});
+    respond(res, { workspace });
+  });
+  const listen = port => new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+  await listen(0);
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  const base = `http://127.0.0.1:${port}`;
+  const signal = AbortSignal.timeout(2000);
+  let launches = 0;
+  try {
+    const result = await dshWeb.initializeDefaultWorkspace({ base, signal, async startWeb(options) {
+      launches++;
+      assert.equal(options.base, base);
+      assert.equal(options.port, port);
+      assert.equal(options.signal, signal);
+      assert.equal(options.refreshSettings, false);
+      await listen(port);
+      return { ok: true };
+    } });
+    assert.deepStrictEqual(result, { ok: true, value: workspace });
+    assert.equal(launches, 1);
+    assert.equal(attempts, 1);
+  } finally { server.close(); }
+});
+
+test('a rejected workspace RPC does not launch or restart DSH', async () => {
+  const server = http.createServer((_req, res) => fail(res, 'fixture business failure'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const result = await dshWeb.initializeDefaultWorkspace({ base, signal: AbortSignal.timeout(2000), startWeb() { assert.fail('must not launch'); } });
+    assert.equal(result.ok, false);
+    assert.equal(result.error, 'fixture business failure');
+  } finally { server.close(); }
+});
+
+test('legacy registry resolves by canonical Documents path, never by title or list order', async () => {
+  webAuth._resetCache();
+  const { server, state } = await startModernDsh({ defaultWorkspace: null });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ agent: { dsh: { webToken: TOKEN } } }), 'utf8');
+  const directory = path.join(tmp, 'redirected-documents', 'deepseek-harness', 'default-workspace');
+  state.registry.push(
+    { workspaceId: 'other', path: path.join(tmp, 'other'), title: 'default-workspace' },
+    { workspaceId: 'canonical', path: directory, title: 'Renamed' }
+  );
+  try {
+    const result = await dshWeb.initializeDefaultWorkspace({ base, resolveDirectory: async () => directory });
+    assert.deepStrictEqual(result, { ok: true, value: state.registry[1] });
+    assert.ok(fs.statSync(directory).isDirectory());
+    assert.deepStrictEqual(state.workspaces, [directory]);
+    assert.equal(state.registry.length, 2);
+    assert.ok(!state.calls.includes('session/list'));
+  } finally { server.close(); }
+});
+
+test('scoped prompt ignores a manual turn and paginates through tool-heavy output before its final answer', async () => {
+  webAuth._resetCache();
+  const state = { pages: [], prompts: [], events: [] };
+  const emit = (type, data) => {
+    const seq = state.events.length;
+    state.events.push({ type: 'event', event: { type, seq, time: seq, data } });
+  };
+  const assistant = (turn, text, toolCall = false) => emit('assistant/message', { turn, message: { content: [
+    { type: 'text', text }, ...(toolCall ? [{ type: 'tool-call' }] : [])
+  ] } });
+  emit('turn/start', { turn: 1 });
+  emit('user/message', { source: { kind: 'user', rpcId: 'manual' } });
+  const server = http.createServer(async (req, res) => {
+    const endpoint = req.url.replace('/api/', '');
+    const payload = (await readBody(req)).payload?.args?.request;
+    if (endpoint === 'session/projections') return respond(res, { asOfSeq: 1, values: {} });
+    if (endpoint === 'session/prompt') {
+      state.prompts.push(payload);
+      assistant(1, '另一条手动回复');
+      emit('turn/end', { turn: 1, reason: { kind: 'completed' } });
+      emit('turn/start', { turn: 2 });
+      emit('user/message', { source: { kind: 'user', rpcId: payload.requestId } });
+      for (let step = 0; step < 20; step++) {
+        assistant(2, '查询资料中', true);
+        emit('tool/result', { turn: 2 });
+      }
+      assistant(2, '本次最终建议');
+      emit('turn/end', { turn: 2, reason: { kind: 'completed' } });
+      emit('turn/start', { turn: 3 });
+      emit('user/message', { source: { kind: 'user', rpcId: 'subsequent-manual' } });
+      assistant(3, '随后又一次手动回复');
+      emit('turn/end', { turn: 3, reason: { kind: 'completed' } });
+      return respond(res, { accepted: true });
+    }
+    if (endpoint === 'session/page') {
+      const latest = state.events.length - 1;
+      if (payload.throughSeq > latest) return fail(res, `session page through seq ${payload.throughSeq} is past cursor ${latest}`);
+      const end = Math.min(payload.throughSeq + 1, payload.beforeSeq ?? latest + 1);
+      const start = Math.max(0, end - 7);
+      state.pages.push(start);
+      return respond(res, { records: state.events.slice(start, end), hasMore: start > 0 });
+    }
+    return fail(res, `unexpected ${endpoint}`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const result = await dshWeb.promptOwnTurn({ sessionId: 'fixture', text: '生成建议。', base, signal: AbortSignal.timeout(2000) });
+    assert.deepStrictEqual(result, { ok: true, sessionId: 'fixture', text: '本次最终建议' });
+    assert.equal(state.prompts.length, 1);
+    assert.ok(state.pages.length > 4, 'recover admitted request across pages');
+  } finally { server.close(); }
+});
 
 test('sessionPrompt supplies images and generic files through native DSH attachments', async () => {
   webAuth._resetCache();

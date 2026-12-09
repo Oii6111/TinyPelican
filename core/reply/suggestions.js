@@ -1,8 +1,11 @@
-// 回复建议服务：复制聊天归档后，用模型引擎快速生成多组「连贯消息方案」（不走 DSH Agent）。
+// 微信回复建议：快速模式直连模型，深度模式使用联系人的 DSH 会话。
 // 一组方案 = 按发送顺序排列的 1~N 条短消息；支持「换一批」和「按用户描述重写」。
 'use strict';
 
 const { runTask } = require('../engine/client');
+const { getTask } = require('../engine/tasks');
+const deepSession = require('../agent/deep-reply-session');
+const { buildDeepReplyPrompt } = require('./deep-prompt');
 const { loadConfig } = require('../lib/config');
 const { log } = require('../lib/log');
 const chatDb = require('../memory/chat-db');
@@ -22,6 +25,7 @@ function clampInt(value, min, max, fallback) {
 // 免得下游（提示词）读错字段把「谁说的」丢掉。
 function normalizeMessage(m) {
   return {
+    isOwner: m?.isOwner,
     name: String((m && (m.name || m.sender || m.senderName)) || ''),
     ts: String((m && (m.ts || m.timestamp)) || ''),
     type: String((m && m.type) || 'text'),
@@ -89,14 +93,15 @@ function canSuggest({ contact, cfg }) {
   return true;
 }
 
-function historicalContext(contact, latestText, limit = 8) {
+function historicalContext(contact, latestText, limit = 8, config) {
   const terms = String(latestText || '').match(/[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{3,}/g) || [];
   const unique = [...new Set(terms)].slice(0, 4);
   const rows = [];
-  for (const term of unique) rows.push(...chatDb.searchMessages(term, { contact, limit: 3 }));
+  for (const term of unique) rows.push(...chatDb.searchMessages(term, { contact, limit: 3, config }));
   const seen = new Set();
   return rows
     .filter((row) => {
+      if (row.contact !== contact) return false;
       const key = `${row.ts}|${row.name || row.sender || ''}|${row.content}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -148,6 +153,26 @@ function limitsFor(rs, deep) {
   };
 }
 
+async function requestPlans(taskName, context, config, timeoutMs, token) {
+  if (!context.deep) {
+    return runTask(taskName, context, { config, timeoutMs, thinking: false, model: resolveProvider(config).model });
+  }
+  const member = chatDb.getMember(context.contact);
+  if (!member || member.name !== context.contact || (context.contactId != null && context.contactId !== member.id) || member.kind === 'group' || member.kind === 'member') {
+    return { ok: false, error: '无法定位这条私聊对应的联系人，请重新复制聊天后重试。' };
+  }
+  const reply = await deepSession.askDeepReply({
+    contact: member.name,
+    contactId: member.id,
+    remark: member.remark,
+    prompt: buildDeepReplyPrompt(taskName, context),
+    timeoutMs,
+    isCurrent: () => store.isLatestGeneration(token)
+  });
+  if (!reply.ok) return reply;
+  return getTask(taskName).parse(reply.text, context);
+}
+
 // 生成/重新生成建议。
 //  - 普通路径：contact + targetWindow 来自新复制的聊天；
 //  - hint：用户自己描述想表达什么，按描述重写；
@@ -160,6 +185,7 @@ async function generateReplySuggestions({
   rotate = false,
   newTopic = false,
   direction = '',
+  expectedId,
   deep = false
 } = {}) {
   const cfg = config || loadConfig();
@@ -175,6 +201,7 @@ async function generateReplySuggestions({
 
   if (rewrite) {
     // 换一批 / 按描述重写：复用上一批建议的上下文，不重新读剪贴板。
+    if (expectedId !== undefined && expectedId !== old?.id) return { ok: false, error: '回复对象已更新，请使用当前建议重试。' };
     if (!old || !old.context) return { ok: false, error: '没有可以重新生成的建议' };
     if (!canSuggest({ contact: old.contact, cfg })) {
       store.invalidate();
@@ -184,6 +211,7 @@ async function generateReplySuggestions({
     target = old.targetWindow || null;
     ctx = {
       contact: base.contact,
+      contactId: base.contactId,
       remark: base.remark,
       profile: base.profile,
       socialGoal: base.socialGoal,
@@ -203,7 +231,7 @@ async function generateReplySuggestions({
       return { ok: false, error: '未启用回复建议或没有识别到联系人' };
     }
     const maxHistory = clampInt(rs.maxHistoryMessages, 6, 40, 16);
-    const doc = chatDb.contactContext(contact, { limit: maxHistory, hotOnly: true });
+    const doc = chatDb.contactContext(contact, { limit: maxHistory, hotOnly: true, config: cfg });
     if (!doc) {
       store.invalidate();
       return { ok: false, error: '没有找到该联系人的聊天记录' };
@@ -216,12 +244,14 @@ async function generateReplySuggestions({
 
     const selfNicknames = Array.isArray(cfg.selfNicknames) ? cfg.selfNicknames : [];
     const userPersona = typeof cfg.userPersona === 'string' ? cfg.userPersona.trim() : '';
-    const isSelf = selfNicknames.includes(latest.name) || (selfNicknames.length === 0 && latest.name === '我');
+    const isSelf = latest.isOwner === undefined
+      ? selfNicknames.includes(latest.name) || (selfNicknames.length === 0 && latest.name === '我')
+      : latest.isOwner;
     // 消息指纹：联系人 + 发送者 + 时间 + 类型 + 内容
     const fingerprint = [contact, latest.name, latest.ts, latest.type, latest.content].join('|');
 
     // 同一条消息（指纹相同）不重复生成
-    if (old && old.mode !== 'new_topic' && old.contact === contact &&
+    if (!deep && old && old.mode !== 'new_topic' && old.contact === contact &&
         (old.sourceFingerprint === fingerprint || (!old.sourceFingerprint && old.sourceMessage === latest.content))) {
       // 用户又复制了一次同一段聊天：把既有建议原样还给浮窗（收起过也能重新弹出来），
       // 顺便刷新定位（可能换了窗口）与有效期；这样重复复制不会多花一次模型调用。
@@ -233,13 +263,14 @@ async function generateReplySuggestions({
     const profile = doc.profile || {};
     const socialGoal = doc.socialGoal || profile.socialGoal || profile.social_goal || profile.goal || '';
     ctx = {
-      contact,
+      contact: doc.contact,
+      contactId: doc.memberId,
       remark: doc.remark || '',
       profile,
       socialGoal,
       mode: 'reply',
       history: (doc.recentMessages || []).slice(-maxHistory).map(normalizeMessage),
-      olderConversationContext: historicalContext(contact, latest.content, rs.maxHistoricalMessages || 8),
+      olderConversationContext: historicalContext(doc.contact, latest.content, rs.maxHistoricalMessages || 8, cfg),
       latestMessage: {
         text: latest.content,
         speaker: latest.name,
@@ -253,12 +284,13 @@ async function generateReplySuggestions({
     };
   }
 
-  const latestContext = chatDb.contactContext(ctx.contact, { limit: clampInt(rs.maxHistoryMessages, 6, 40, 24), hotOnly: true });
+  const latestContext = chatDb.contactContext(ctx.contact, { limit: clampInt(rs.maxHistoryMessages, 6, 40, 24), hotOnly: true, config: cfg });
   if (latestContext) {
     ctx.profile = latestContext.profile;
     ctx.socialGoal = latestContext.socialGoal;
     ctx.remark = latestContext.remark;
     ctx.profileSkipped = latestContext.profileSkipped;
+    if (deep) ctx.messageCoverage = latestContext.messageCoverage;
   }
   ctx.userPersona = deep ? String(cfg.userPersona || '') : '';
   ctx.chatSummary = deep ? (latestContext?.chatSummary || {}) : {};
@@ -280,9 +312,10 @@ async function generateReplySuggestions({
   // 先把「生成中」挂出去：浮窗能立刻显示出来并放上「思考中」，不用等模型返回。
   store.setPending({
     contact: ctx.contact,
+    remark: ctx.remark || '',
     sourceMessage: ctx.latestMessage?.text || '',
     sourceSpeaker: ctx.latestMessage?.speaker || '',
-    sourceIsSelf: !!ctx.latestMessage?.isSelf,
+    sourceIsSelf: ctx.latestMessage?.isSelf ?? null,
     mode: deep ? 'deep' : 'fast',
     topic: ctx.mode === 'new_topic',
     direction: ctx.topicDirection,
@@ -301,19 +334,13 @@ async function generateReplySuggestions({
       if (store.isLatestGeneration(token) && store.getPending()) store.getPending().stage = 'generating';
     }
     if (!store.isLatestGeneration(token)) return { ok: false, error: '建议已被更新的聊天覆盖' };
-    const r = await runTask('reply_suggestions', {
+    const r = await requestPlans('reply_suggestions', {
       ...ctx,
       userHint,
       planCount,
       maxMessagesPerPlan,
       maxMessageChars
-    }, {
-      config: cfg,
-      timeoutMs: lim.timeoutMs,
-      // thinking: false = 关掉模型思考（快速模式默认）；深度思考模式才打开
-      thinking: !!deep,
-      model: resolveProvider(cfg).model
-    });
+    }, cfg, lim.timeoutMs, token);
 
     if (!store.isLatestGeneration(token)) return { ok: false, error: '建议已被更新的聊天覆盖' };
     if (!r.ok) {
@@ -332,10 +359,12 @@ async function generateReplySuggestions({
     const nextAvoid = [...(ctx.avoid || []), ...planTexts(plans)].slice(-12);
     const suggestion = {
       id: store.createId(),
+      // contact 是身份键（查库、指纹、日志都用它），remark 只给浮窗显示标题。
       contact: ctx.contact,
+      remark: ctx.remark || '',
       sourceMessage: ctx.latestMessage.text,
       sourceSpeaker: ctx.latestMessage.speaker,
-      sourceIsSelf: !!ctx.latestMessage.isSelf,
+      sourceIsSelf: ctx.latestMessage.isSelf ?? null,
       sourceFingerprint: ctx.sourceFingerprint,
       mode: ctx.mode || 'reply',
       direction: ctx.topicDirection,
@@ -364,7 +393,7 @@ async function generateReplySuggestions({
 
 // 顺序发送中「换一批」：只重写这一组还没发出去的那几条。
 // 关键是把用户已经发出去的几条带进提示词，否则续写会和已发内容语境割裂。
-async function regenerateRemaining({ deep = false, config = null } = {}) {
+async function regenerateRemaining({ deep = false, hint = '', config = null } = {}) {
   const cfg = config || loadConfig();
   const rs = (cfg.capture && cfg.capture.replySuggestions) || {};
 
@@ -377,19 +406,30 @@ async function regenerateRemaining({ deep = false, config = null } = {}) {
 
   const lim = limitsFor(rs, deep);
   const sent = (active.sent || []).slice();
-  const latest = chatDb.contactContext(s.contact, { limit: 24, hotOnly: true }) || {};
-  const context = { ...s.context, profile: latest.profile || {}, remark: latest.remark || '', socialGoal: latest.socialGoal || '', deep: !!deep, userPersona: deep ? String(cfg.userPersona || '') : '', chatSummary: deep ? latest.chatSummary || {} : {} };
+  const latest = chatDb.contactContext(s.contact, { limit: 24, hotOnly: true, config: cfg }) || {};
+  const context = {
+    ...s.context,
+    profile: latest.profile || {},
+    remark: latest.remark || '',
+    socialGoal: latest.socialGoal || '',
+    profileSkipped: latest.profileSkipped || [],
+    deep: !!deep,
+    userPersona: deep ? String(cfg.userPersona || '') : '',
+    chatSummary: deep ? latest.chatSummary || {} : {},
+    messageCoverage: deep ? latest.messageCoverage : undefined
+  };
   // 已经试过的「剩下的几条」也算不要重复
   const avoid = [...(active.avoid || []), active.remaining.join(' / ')].filter(Boolean);
 
   const token = store.beginGeneration();
   store.setPending({
     contact: s.contact,
+    remark: s.remark || '',
     sourceMessage: s.sourceMessage,
     sourceSpeaker: s.sourceSpeaker,
     sourceIsSelf: s.sourceIsSelf,
     mode: deep ? 'deep' : 'fast',
-    hint: '',
+    hint: String(hint).trim(),
     topic: s.mode === 'new_topic',
     direction: s.direction || '',
     stage: 'generating',
@@ -397,20 +437,20 @@ async function regenerateRemaining({ deep = false, config = null } = {}) {
   });
 
   try {
-    const r = await runTask('reply_followup', {
+    const r = await requestPlans('reply_followup', {
       ...context,
+      userHint: String(hint).trim(),
       sent,
       avoid,
       maxMessagesPerPlan: lim.maxMessagesPerPlan,
       maxMessageChars: lim.maxMessageChars
-    }, {
-      config: cfg,
-      timeoutMs: lim.timeoutMs,
-      thinking: !!deep,
-      model: resolveProvider(cfg).model
-    });
+    }, cfg, lim.timeoutMs, token);
 
     if (!store.isLatestGeneration(token)) return { ok: false, error: '建议已被更新的聊天覆盖' };
+    if (s.activePlan !== active) {
+      store.clearPending();
+      return { ok: false, error: '已选方案有变化，请按当前进度重试。' };
+    }
     if (!r.ok) {
       store.clearPending();
       log('warn', 'reply', '续写剩余消息失败：' + (r.error || ''));

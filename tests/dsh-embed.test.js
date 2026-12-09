@@ -10,12 +10,13 @@ const { transformHtml, transformScript } = require('../core/agent/dsh-embed');
 const { createDshProxy } = require('../core/api/dsh-proxy');
 
 test('embedded layout adapts the installed DSH batch without replacing other plugin registrations', () => {
-  const names = ['dsh-client-ui-layout', 'dsh-client-ui-sidebar', 'dsh-client-ui-brand-official', 'dsh-client-ui-conversation', 'dsh-client-ui-settings-general', 'dsh-client-ui-theme', 'dsh-client-ui-open-in-app', 'dsh-client-ui-chat'];
+  const names = ['dsh-client-ui-layout', 'dsh-client-ui-sidebar', 'dsh-client-ui-brand-official', 'dsh-client-ui-workspace', 'dsh-client-ui-conversation', 'dsh-client-ui-settings-general', 'dsh-client-ui-theme', 'dsh-client-ui-open-in-app', 'dsh-client-ui-chat'];
   const sources = names.map(name => fs.readFileSync(path.join(__dirname, '../node_modules/@deepseek-ai', name, 'lib/client.js'), 'utf8'));
   const source = transformScript(sources.join('\n'));
   new vm.Script(source);
   assert.match(source, /hasSidebar\(\) \? 0/);
   assert.match(source, /wrapLayout\(AppFrame/);
+  assert.match(source, /bindChatWorkspace\(uiWorkspace, workspaces\)/);
   assert.match(source, /data-tp-preview/);
   assert.match(source, /今天想做点什么/);
   assert.match(source, /小鹈鹕正在思考…/);

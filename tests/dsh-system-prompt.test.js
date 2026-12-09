@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const YAML = require('yaml');
 const {
@@ -13,6 +14,7 @@ const {
   GENERATED_DIRNAME,
   patchFile,
   AGENT_PRESET_ID,
+  DEEP_REPLY_PRESET_ID,
   ensureSystemPromptPatch,
   ensureAgentPreset,
   agentPresetTemplate,
@@ -251,6 +253,16 @@ test('the generated agent preset carries the product persona and the standard ab
   const registered = findRow(overlay, 'preset-tinypelican');
   assert.equal(registered.name, '@deepseek-ai/dsh-agent-preset');
   assert.deepEqual(registered.config.plugins, rows);
+  const deepReply = findRow(overlay, 'preset-tinypelican-deep-reply');
+  assert.equal(deepReply.config.id, DEEP_REPLY_PRESET_ID);
+  const deepRows = deepReply.config.plugins;
+  assert.deepEqual(deepRows.map(row => row.id), ['persona', 'time-context', 'deep-reply-reasoning', 'deep-reply-tool-scope', 'reply-contact', 'memewiki']);
+  assert.match(deepRows[0].config.prefix, /深度微信回复助手/);
+  assert.equal(deepRows[0].config.includeRuntimeContext, false);
+  assert.equal(fileURLToPath(deepRows[2].name), path.resolve(__dirname, '../agent/dsh-plugins/deep-reply-reasoning.mjs'));
+  assert.deepEqual(deepRows[3].config.allow, ['read_reply_contact', 'search_meme_wiki']);
+  assert.equal(fileURLToPath(deepRows[4].name), path.resolve(__dirname, '../core/agent/deep-contact-tool.mjs'));
+  assert.equal(fileURLToPath(deepRows[5].name), path.resolve(__dirname, '../agent/dsh-plugins/dsh-memewiki/lib/index.js'));
 
   // 二次调用必须幂等（DSH 按 mtime+size 记录 preset 代际，反复改写会让它一直重开）
   const before = fs.statSync(path.join(dir, 'agent.cordis.yml')).mtimeMs;
@@ -271,4 +283,6 @@ test('desktop distribution includes the canonical product prompt and skills', ()
   // 技能目录也得进安装包：它不在 DSH 的任何默认技能根里，靠 preset 的绝对路径指过来
   assert.ok(resources.some(resource =>
     resource.from === '../agent/skills' && resource.to === 'content/agent/skills'));
+  assert.ok(resources.some(resource =>
+    resource.from === '../agent/dsh-plugins' && resource.to === 'content/agent/dsh-plugins'));
 });

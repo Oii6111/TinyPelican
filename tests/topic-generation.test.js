@@ -9,6 +9,7 @@ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pelican-topics-'));
 process.env.XIAOTIHU_DATA_DIR = directory;
 const chat = require('../core/memory/chat-db');
 const store = require('../core/reply/suggestion-store');
+const deepSession = require('../core/agent/deep-reply-session');
 const { generateReplySuggestions, regenerateRemaining, normalizePlans } = require('../core/reply/suggestions');
 const { chatCompletion } = require('../core/engine/client');
 const config = { capture: { enabled: true, replySuggestions: { enabled: true } }, userPersona: '人设标记-自然从容', selfNicknames: ['我'], engine: { provider: 'deepseek', smallModel: 'never-use-for-replies', retries: 0, providers: { deepseek: { baseUrl: 'http://mock.local/v1', model: 'chosen-model', apiKey: 'test' } } } };
@@ -17,9 +18,15 @@ chat.updateMember('测试联系人', { profile: { 基础身份: { 所在城市: 
 chat.db.prepare('UPDATE member SET chat_summary_json=?').run(JSON.stringify({ summary: '累计总结标记' }));
 after(() => { chat.db.close(); fs.rmSync(directory, { recursive: true, force: true }); });
 
-test('四个方向及换一批/思考保持方向；新复制恢复普通回复；快深上下文隔离', async () => {
+test('四个方向及换一批/思考保持方向；新复制恢复普通回复；快深上下文隔离', async t => {
   const originalFetch = global.fetch;
   const payloads = [];
+  const deepTurns = [];
+  t.mock.method(deepSession, 'askDeepReply', async request => {
+    deepTurns.push(request);
+    const plans = [{ tone: '自然', messages: ['周末有什么计划？'], profileTargetId: 'interests:周末安排' }];
+    return { ok: true, text: JSON.stringify(plans) };
+  });
   global.fetch = async (url, options) => {
     const body = JSON.parse(options.body);
     payloads.push(body);
@@ -34,14 +41,15 @@ test('四个方向及换一批/思考保持方向；新复制恢复普通回复�
       const result = await generateReplySuggestions({ newTopic: true, direction, config });
       assert.equal(result.ok, true, result.error);
       assert.equal(result.suggestion.direction, direction);
+      const fastCount = payloads.length;
       const rotated = await generateReplySuggestions({ rotate: true, deep: true, config });
+      assert.equal(rotated.ok, true, rotated.error);
       assert.equal(rotated.suggestion.direction, direction);
-      const deep = payloads.at(-1);
-      assert.equal(deep.model, 'chosen-model');
-      assert.equal(deep.thinking.type, 'enabled');
-      assert.match(deep.messages[0].content, /人设标记/);
-      assert.match(deep.messages[0].content, /累计总结标记/);
-      assert.match(deep.messages[0].content, /城市标记/);
+      assert.equal(payloads.length, fastCount, '深度思考不会再走快速模型接口');
+      const deep = deepTurns.at(-1);
+      assert.match(deep.prompt, /人设标记/);
+      assert.match(deep.prompt, /累计总结标记/);
+      assert.match(deep.prompt, /城市标记/);
     }
     const copied = await generateReplySuggestions({ contact: '测试联系人', config });
     assert.equal(copied.suggestion.mode, 'reply');
@@ -51,7 +59,8 @@ test('四个方向及换一批/思考保持方向；新复制恢复普通回复�
     assert.doesNotMatch(fast.messages[0].content, /人设标记|累计总结标记/);
     store.setActivePlan(copied.suggestion.id, { sent: ['先聊一句'], remaining: ['后面一句'] });
     assert.equal((await regenerateRemaining({ config, deep: true })).ok, true);
-    assert.match(payloads.at(-1).messages[0].content, /人设标记/);
+    assert.match(deepTurns.at(-1).prompt, /先聊一句/);
+    assert.match(deepTurns.at(-1).prompt, /人设标记/);
     assert.equal((await regenerateRemaining({ config })).ok, true);
     assert.doesNotMatch(payloads.at(-1).messages[0].content, /人设标记|累计总结标记/);
   } finally { global.fetch = originalFetch; }

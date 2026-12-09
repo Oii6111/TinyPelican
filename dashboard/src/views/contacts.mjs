@@ -3,6 +3,7 @@ import { el, empty, fmtTime, toast } from '../ui.mjs';
 import { memoryPanel } from '../components/contact-memory.mjs';
 import { contactIcon, setContactButton } from '../components/contact-visuals.mjs';
 import { renderWeixinAttachments } from '../components/weixin-media.mjs';
+import { displayName } from '../display-name.mjs';
 
 const PROFILE_SECTIONS = ['基础身份', '沟通偏好', '商业价值', '生命周期', '行为意向', '风险', '社交目的及策略'];
 
@@ -140,8 +141,9 @@ export function mount(container) {
     body.replaceChildren();
     if (!recent.length) { body.append(el('p', { class: 'contact-group-note', text: '暂时没有聊天记录，导入后会显示在这里。' })); return; }
     recent.forEach((message) => {
+      const source = messageSourceLabel(message.source);
       body.append(el('div', { class: 'contact-overview-message' },
-        el('small', { text: `${isOutgoing(message) ? '我' : (message.name || message.sender || '对方')} · ${fmtTime(message.ts)}` }),
+        el('small', { text: `${isOutgoing(message) ? '我' : (message.name || message.sender || '对方')} · ${fmtTime(message.ts)}${source ? ` · ${source}` : ''}` }),
         el('p', { text: message.content || `[${message.type || '附件'}]` })));
     });
   }
@@ -154,6 +156,10 @@ export function mount(container) {
 
   function isOutgoing(message) {
     return message.isOwner === true || (!('isOwner' in message) && message.name && message.name !== activeContact?.name);
+  }
+
+  function messageSourceLabel(source) {
+    return source === 'aiworks' ? '思必驰录音' : source === 'recording_import' ? '录音转写' : '';
   }
 
   function filteredMessages() {
@@ -191,6 +197,7 @@ export function mount(container) {
       const timestamp = new Date(message.ts);
       const body = el('div', { class: 'wechat-msg-body' },
         showTime && message.ts ? el('time', { datetime: message.ts, title: fmtTime(message.ts), text: Number.isNaN(timestamp.getTime()) ? String(message.ts) : timestamp.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) }) : null,
+        messageSourceLabel(message.source) ? el('small', { class: 'contact-message-source', text: messageSourceLabel(message.source) }) : null,
         bubble
       );
       chatLog.append(el('div', { class: `wechat-msg-row ${outgoing ? 'outgoing' : 'incoming'}${sameDay && sameSender && !showTime ? ' continued' : ''}` }, body));
@@ -331,7 +338,7 @@ export function mount(container) {
       return;
     }
     filtered.forEach((group) => {
-      const title = group.remark || group.name;
+      const title = displayName(group);
       const item = el('button', {
         class: 'wechat-contact-item contact-group-item' + (group.name === selected ? ' active' : ''),
         'aria-pressed': String(group.name === selected)
@@ -368,7 +375,7 @@ export function mount(container) {
     sortedForList(filtered).forEach((c) => {
       const latest = c.updatedAt ? new Date(c.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
       const item = el('button', { class: 'wechat-contact-item' + (c.name === selected ? ' active' : '') },
-        el('span', { class: 'wechat-contact-copy' }, el('strong', { text: (c.important ? '★ ' : '') + (c.remark || c.name) }), c.remark ? el('small', { text: c.name }) : el('small', { text: `${c.messages || 0} 条消息` })),
+        el('span', { class: 'wechat-contact-copy' }, el('strong', { text: (c.important ? '★ ' : '') + displayName(c) }), c.remark ? el('small', { text: c.name }) : el('small', { text: `${c.messages || 0} 条消息` })),
         el('time', { text: latest })
       );
       item.onclick = () => { selected = c.name; loadList(); loadChat(); };
@@ -422,7 +429,7 @@ export function mount(container) {
     const q = search.value.trim();
     chatHead.replaceChildren();
     chatHead.append(el('div', { class: 'contact-chat-identity' }, el('div', { class: 'wechat-chat-title' },
-      el('strong', { text: contact.remark || contact.name, title: contact.name }), el('small', { text: `${contact.messages || 0} 条消息 · 微信聊天记录` })
+      el('strong', { text: displayName(contact), title: contact.name }), el('small', { text: `${contact.messages || 0} 条消息 · 微信聊天记录` })
     )));
     const profileButton = el('button', { class: 'wechat-head-btn', title: '查看联系人画像', 'aria-label': '联系人画像', 'aria-expanded': String(tab === 'profile') }, contactIcon('profile'), el('span', { text: '画像' }));
     syncProfileToggle = () => {
@@ -522,7 +529,7 @@ export function mount(container) {
       return;
     }
     const group = groups.find((item) => item.name === selected) || null;
-    const title = group ? (group.remark || group.name) : selected;
+    const title = group ? displayName(group) : selected;
     chatHead.append(el('div', { class: 'contact-chat-identity' }, el('div', { class: 'wechat-chat-title' },
       el('strong', { text: title, title }),
       el('small', { text: `${Number(group?.memberCount) || 0} 人 · ${Number(group?.messages) || 0} 条消息 · 群聊记录` })
@@ -558,11 +565,13 @@ export function mount(container) {
       el('span', { text: label }), el('strong', { text: value }), note ? el('small', { text: note }) : null);
     const grid = el('div', { class: 'contact-group-members' }, ...members.map((member) => {
       const isContact = member.kind !== 'member';
+      // 群成员来自 /api/groups/:name 的 members：目前只带 name/displayName，没有 remark。
+      // 这里先按备注优先写好，接口补上 remark 后自动生效；没有就回退到群里的显示名。
       return el('div', {
         class: 'contact-group-member' + (isContact ? '' : ' is-pending'),
         title: isContact ? '已加为联系人' : '只在群聊里见过，还没加为联系人'
       },
-      el('strong', { text: member.displayName || member.name }),
+      el('strong', { text: displayName({ name: member.displayName || member.name, remark: member.remark }) }),
       el('small', { text: isContact ? '已加为联系人' : '未加为联系人' }));
     }));
     const recent = el('div', { class: 'contact-group-recent' }, ...messages.slice(-8).map((message) => el('div', { class: 'contact-group-recent-item' },
@@ -610,15 +619,17 @@ export function mount(container) {
   }
 
   // 「关系概览」：互动指标（只描述消息怎么流动）+ 用户自己写的社交目的/阶段/备忘。
-  // 这里不给关系结论，也不做话术建议；阶段与备忘可编辑，保存走联系人画像接口。
+  // 手填的社交目的、阶段与备忘直接在默认看板编辑，保存走联系人画像接口。
   function relationshipPanel(contact) {
     const facts = el('div', { class: 'contact-profile-facts contact-relationship-facts' });
     const maintenance = el('div', { class: 'contact-profile-facts contact-relationship-maintenance' });
     const state = el('div', { class: 'hint contact-relationship-state', role: 'status', 'aria-live': 'polite', style: 'min-height:12px;margin-top:6px;font-size:11px;color:#929aa3;' });
+    const goalInput = el('input', { id: 'contact-relationship-goal', class: 'input contact-relationship-goal', 'aria-label': '社交目的（社交目标）', placeholder: '例如：保持老同学之间的联系' });
     const stageInput = el('input', { class: 'input contact-relationship-stage', 'aria-label': '阶段', placeholder: '例如：同事、老同学、刚认识' });
     const notesArea = el('textarea', { class: 'input contact-relationship-notes', rows: 3, 'aria-label': '备忘', placeholder: '值得记住的小事：约好的事、忌讳、下次聊什么' });
-    const save = el('button', { class: 'btn btn-primary btn-block contact-relationship-save', 'aria-label': '保存阶段与备忘', text: '保存' });
+    const save = el('button', { class: 'btn btn-primary btn-block contact-relationship-save', text: '保存关系维护' });
     const editor = el('div', { class: 'contact-relationship-editor', hidden: true },
+      el('label', { class: 'wechat-profile-label', for: 'contact-relationship-goal', text: '社交目的（社交目标）' }), goalInput,
       el('label', { class: 'wechat-profile-label', text: '阶段' }), stageInput,
       el('label', { class: 'wechat-profile-label', text: '备忘' }), notesArea,
       save, state
@@ -662,11 +673,12 @@ export function mount(container) {
       maintenance.replaceChildren(
         el('h4', { text: '关系维护' }),
         el('dl', {},
-          factRow('社交目的', data?.socialGoal || '未填写（在「社交目的及策略」里补）'),
+          factRow('社交目的', data?.socialGoal || '未填写'),
           factRow('阶段', data?.stage || '未填写'),
           factRow('备忘', data?.notes || '未填写')
         )
       );
+      goalInput.value = data.socialGoal || '';
       stageInput.value = data.stage || '';
       notesArea.value = data.notes || '';
       editor.hidden = false;
@@ -674,7 +686,12 @@ export function mount(container) {
 
     async function load(force = false) {
       const cached = relationshipCache.get(contact.name);
-      if (!force && cached) { render(cached); return; }
+      if (!force && cached) {
+        const data = { ...cached, socialGoal: contact.socialGoal ?? cached.socialGoal };
+        relationshipCache.set(contact.name, data);
+        render(data);
+        return;
+      }
       facts.replaceChildren(el('div', { class: 'hint', text: '正在统计互动数据…' }));
       status.textContent = '加载中';
       status.className = 'contact-status';
@@ -698,13 +715,17 @@ export function mount(container) {
       save.disabled = true;
       state.textContent = '保存中…';
       try {
-        const saved = await api.contacts.saveProfile(contact.name, { relationship: stageInput.value, notes: notesArea.value });
         const current = relationshipCache.get(contact.name) || {};
-        const patch = { ...current, stage: saved?.stage ?? stageInput.value.trim(), notes: saved?.notes ?? notesArea.value.trim() };
+        const changes = { relationship: stageInput.value, notes: notesArea.value };
+        if (goalInput.value.trim() !== (current.socialGoal || '')) changes.socialGoal = goalInput.value.trim();
+        const saved = await api.contacts.saveProfile(contact.name, changes);
+        const patch = { ...current, socialGoal: saved?.socialGoal ?? changes.socialGoal ?? current.socialGoal ?? '', stage: saved?.stage ?? stageInput.value.trim(), notes: saved?.notes ?? notesArea.value.trim() };
+        contact.socialGoal = patch.socialGoal;
+        if (activeContact === contact && profileContact === contact.name && changes.socialGoal !== undefined) profileContact = '';
         relationshipCache.set(contact.name, patch);
         render(patch);
         state.textContent = '已保存';
-        toast('阶段与备忘已保存');
+        toast('关系维护已保存');
       } catch (error) {
         state.textContent = '保存失败：' + error.message;
         toast('保存失败：' + error.message, false);
@@ -723,7 +744,7 @@ export function mount(container) {
     const editors = new Map();
     const sections = PROFILE_SECTIONS.map((section) => {
       const fields = section === '社交目的及策略'
-        ? { '社交目的': contact.socialGoal || profile['社交目标'] || '', '互动策略': '', ...(profile[section] || {}) }
+        ? { ...(profile[section] || {}), '社交目的': contact.socialGoal ?? profile[section]?.['社交目的'] ?? profile['社交目标'] ?? '', '互动策略': profile[section]?.['互动策略'] ?? '' }
         : profile[section] || {};
       const area = el('textarea', { class: 'input wechat-profile-editor', rows: Math.max(3, Math.min(8, Object.keys(fields).length + 1)), placeholder: section === '社交目的及策略' ? '社交目的：希望建立怎样的关系\n互动策略：当前适合怎样沟通和推进' : '每行填写一个字段，如：沟通风格：直接' });
       area.value = fieldsToText(fields);
@@ -749,14 +770,19 @@ export function mount(container) {
         if (section === '其他信息') Object.assign(updatedProfile, parseFields(area.value));
         else updatedProfile[section] = Object.fromEntries(Object.entries(parseFields(area.value)).filter(([field, value]) => value || Object.prototype.hasOwnProperty.call(profile[section] || {}, field)));
       }
-      try { await api.contacts.saveProfile(contact.name, { remark: remark.value.trim(), profile: updatedProfile, profileMode: 'replace' }); toast('画像已保存'); loadList(); if (selected === contact.name) loadChat({ keepTab: true }); }
+      try {
+        const socialGoal = updatedProfile['社交目的及策略']?.['社交目的'] || '';
+        await api.contacts.saveProfile(contact.name, { remark: remark.value.trim(), socialGoal, profile: updatedProfile, profileMode: 'replace' });
+        relationshipCache.delete(contact.name);
+        toast('画像已保存'); loadList(); if (selected === contact.name) loadChat({ keepTab: true });
+      }
       catch (e) { toast('保存失败：' + e.message, false); }
       finally { save.disabled = false; setContactButton(save, 'save', '保存画像'); }
     };
     const remove = el('button', { class: 'btn btn-danger btn-block', text: '删除联系人' });
     setContactButton(remove, 'trash', '删除联系人');
     remove.onclick = async () => {
-      if (!confirm(`确定删除联系人「${contact.name}」？`)) return;
+      if (!confirm(`确定删除联系人「${displayName(contact)}」？`)) return;
       remove.disabled = true;
       try {
         await api.contacts.remove(contact.name);
@@ -768,7 +794,7 @@ export function mount(container) {
     const clear = el('button', { class: 'btn btn-block', text: '清空聊天记录' });
     setContactButton(clear, 'trash', '清空聊天记录');
     clear.onclick = async () => {
-      if (!confirm(`确定清空「${contact.name}」的聊天记录？`)) return;
+      if (!confirm(`确定清空「${displayName(contact)}」的聊天记录？`)) return;
       clear.disabled = true;
       try { await api.contacts.clearMessages(contact.name); toast('聊天记录已清空'); loadList(); if (selected === contact.name) loadChat(); }
       catch (error) { toast('清空失败：' + error.message, false); }
@@ -863,7 +889,7 @@ export function mount(container) {
     const close = el('button', { class: 'wechat-close-btn', 'aria-label': '关闭联系人画像', title: '关闭联系人画像', onclick: () => setTab('overview') }, contactIcon('close'));
     profilePane.append(
       el('div', { class: 'wechat-profile-head' }, el('div', { class: 'contact-profile-heading' }, el('strong', { text: '联系人画像' }), el('span', { class: 'contact-ai-badge', text: 'AI' })), close),
-      el('div', { class: 'contact-profile-identity' }, el('div', { class: 'wechat-profile-name', text: contact.remark || contact.name }), el('p', { text: contact.remark ? contact.name + ' · 基于聊天记录生成' : '基于聊天记录生成' })),
+      el('div', { class: 'contact-profile-identity' }, el('div', { class: 'wechat-profile-name', text: displayName(contact) }), el('p', { text: contact.remark ? contact.name + ' · 基于聊天记录生成' : '基于聊天记录生成' })),
       el('label', { class: 'wechat-profile-label', for: 'contact-profile-remark', text: '备注' }), remark,
       fields, memory.panel, actions, emailPanel, danger
     );
@@ -891,8 +917,13 @@ export function mount(container) {
   loadChat();
   loadGroups();
   return {
-    show() {
+    show(params = {}) {
       visible = true;
+      if (typeof params.contactName === 'string' && params.contactName) {
+        setMode('contact');
+        selected = params.contactName;
+        search.value = '';
+      }
       loadList();
       loadGroups();
       if (selected) loadSelection();

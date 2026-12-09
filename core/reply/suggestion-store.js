@@ -38,7 +38,7 @@ function replaceSuggestion(suggestion) {
 }
 
 // 生成中状态：拉起浮窗用（先把窗口显示出来，填「思考中」，模型回来再换成内容）。
-// meta = { contact, sourceMessage, sourceSpeaker, sourceIsSelf, mode, hint, targetWindow }
+// meta = { contact, remark, sourceMessage, sourceSpeaker, sourceIsSelf, mode, hint, targetWindow }
 function setPending(meta) {
   pending = meta ? { ...meta, startedAt: new Date().toISOString() } : null;
   return pending;
@@ -48,7 +48,12 @@ function getPending() {
   return pending;
 }
 
+function waitingForDeepReply() {
+  return current && pending?.mode === 'deep' && pending.contact === current.contact;
+}
+
 function clearPending() {
+  if (waitingForDeepReply()) current.expiresAt += Math.max(0, now() - Date.parse(pending.startedAt));
   pending = null;
 }
 
@@ -87,7 +92,7 @@ function replaceRemaining(id, messages, avoid = []) {
 
 function getCurrent() {
   if (!current) return null;
-  if (isExpired(current)) {
+  if (isExpired(current) && !waitingForDeepReply()) {
     invalidate();
     return null;
   }
@@ -117,10 +122,12 @@ function sanitize(s) {
   if (!s) return null;
   return {
     id: s.id,
+    // contact 是身份键（服务端据此查库、取上下文），remark 只给浮窗当标题显示用。
     contact: s.contact,
+    remark: s.remark || '',
     sourceMessage: s.sourceMessage,
     sourceSpeaker: s.sourceSpeaker || '',
-    sourceIsSelf: !!s.sourceIsSelf,
+    sourceIsSelf: s.sourceIsSelf ?? null,
     mode: s.mode || 'reply',
     direction: s.direction || '',
     deep: !!s.deep,
@@ -151,9 +158,10 @@ function sanitizePending(p) {
   if (!p) return null;
   return {
     contact: p.contact || '',
+    remark: p.remark || '',
     sourceMessage: p.sourceMessage || '',
     sourceSpeaker: p.sourceSpeaker || '',
-    sourceIsSelf: !!p.sourceIsSelf,
+    sourceIsSelf: p.sourceIsSelf ?? null,
     mode: p.mode || 'fast',
     topic: !!p.topic,
     direction: p.direction || '',

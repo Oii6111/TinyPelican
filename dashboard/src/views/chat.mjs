@@ -1,5 +1,11 @@
 import { api } from '../api.mjs';
-import { el, empty } from '../ui.mjs';
+import { el, empty, toast } from '../ui.mjs';
+
+const shortcutPrompts = {
+  reply: '结合最近聊天，帮我想想下一句怎么回复，给我几个自然的说法。',
+  analysis: '帮我理解最近聊天中彼此可能的感受，区分事实与推测。',
+  review: '和我复盘最近的聊天，说说哪里沟通得不错、哪里可以调整。'
+};
 
 export function mount(container) {
   empty(container);
@@ -15,6 +21,22 @@ export function mount(container) {
   let connecting = false;
   let initialized = false;
   let loadTimer = null;
+  let shortcut = null;
+  let navigation = 0;
+
+  async function openShortcut() {
+    if (!initialized || !shortcut) return;
+    const target = shortcut;
+    const current = navigation;
+    const isCurrent = () => navigation === current;
+    shortcut = null;
+    try {
+      const opened = await frame.contentWindow.__TP_EMBED__.openChatShortcut(target, isCurrent);
+      if (opened === false) throw new Error();
+    } catch {
+      if (isCurrent()) toast('暂时无法打开对话快捷入口，请从首页重试。', false);
+    }
+  }
 
   function failed(message) {
     clearTimeout(loadTimer);
@@ -34,6 +56,7 @@ export function mount(container) {
     initialized = true;
     status.hidden = true;
     frame.hidden = false;
+    openShortcut();
   });
   frame.addEventListener('load', () => {
     if (!connecting || !frame.getAttribute('src')) return;
@@ -44,7 +67,7 @@ export function mount(container) {
   frame.addEventListener('error', () => failed('页面加载失败，请重新连接。'));
 
   async function connect() {
-    if (connecting) return;
+    if (connecting || initialized) return;
     connecting = true;
     status.hidden = false;
     retry.hidden = true;
@@ -65,10 +88,18 @@ export function mount(container) {
   }
 
   return {
-    show() {
+    connect,
+    show(params = {}) {
+      navigation++;
+      const question = Object.hasOwn(shortcutPrompts, params.type) ? shortcutPrompts[params.type] : '';
+      const draft = typeof params.draft === 'string' ? params.draft
+        : typeof params.contactName === 'string' && params.contactName && question
+          ? `请使用联系人资料和聊天记录工具，以 ${JSON.stringify(params.contactName)} 为本次对话对象。${question}` : '';
+      shortcut = params.sessionId || draft ? { sessionId: params.sessionId, workspaceId: params.workspaceId, draft } : null;
       if (!initialized) connect();
+      else openShortcut();
       api.unread.read().catch(() => {});
     },
-    hide() {}
+    hide() { navigation++; shortcut = null; }
   };
 }

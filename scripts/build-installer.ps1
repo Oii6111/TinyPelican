@@ -57,7 +57,13 @@ $requiredPluginFiles = @(
   'tinypelican-market\package.json',
   'tinypelican-market\cordis.patch.yml',
   'tinypelican-market\lib\index.js',
-  'tinypelican-market\client\client.js'
+  'tinypelican-market\client\client.js',
+  'deep-reply-reasoning.mjs',
+  'dsh-memewiki\package.json',
+  'dsh-memewiki\lib\index.js',
+  'dsh-memewiki\data\memes.db',
+  'dsh-memewiki\LICENSE',
+  'dsh-memewiki\NOTICE'
 )
 foreach ($rel in $requiredPluginFiles) {
   $file = Join-Path $bundledPlugins $rel

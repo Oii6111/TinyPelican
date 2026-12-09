@@ -44,22 +44,24 @@ module.exports = (router, ctx, { aiworks = createAiworks(), chatDb = require('..
   router.post(root + '/commit', json(async body => {
     const name = typeof body.contact === 'string' ? body.contact.trim() : '';
     if (!name || name.length > 120 || /[\u0000-\u001f]/.test(name) || name === '我') throw failure('请选择或填写有效的联系人姓名。');
-    let segments, recordingId;
+    let segments, recordingId, source;
     if (body.uid) {
       const preview = await aiworks.preview(body.uid);
       if (body.version !== preview.version) throw failure('云端转写已更新，请重新打开这条笔记确认。', 409);
       segments = preview.segments;
       recordingId = 'note:' + preview.uid;
+      source = 'aiworks';
     } else {
       segments = transcript(body.text, { pasted: true });
       recordingId = 'text:' + fingerprint(JSON.stringify([body.startedAt, segments]));
+      source = body.source === 'aiworks' ? 'aiworks' : 'recording_import';
     }
     const contact = chatDb.listMembers().find(member => member.name === name)?.name;
     if (!contact && Buffer.byteLength(name) > 100) throw failure('新联系人的姓名过长，请缩短后重试。');
     const target = contact || name;
     // 消息上的 source/externalId 由 chat-db 用来做稳定去重；旧的 chat-db 会按
     // 「联系人 + 发送者 + 时间 + 类型 + 内容」哈希兜底，重复导入同样不会翻倍。
-    const messages = toMessages(segments, body.roles, target, body.startedAt, recordingId);
+    const messages = toMessages(segments, body.roles, target, body.startedAt, recordingId, source);
     const added = chatDb.ingestMessages(target, messages);
     return { contact: target, added, messages: messages.length };
   }));

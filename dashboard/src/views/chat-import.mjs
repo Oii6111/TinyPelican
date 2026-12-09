@@ -29,9 +29,10 @@ export function mount(container, ctx) {
 
   const openHistory = () => ctx.navigate('contacts');
 
-  function openRecording(textOnly) {
+  function openRecording(textOnly, returnToChannel = false) {
     ++revision;
-    body.replaceChildren(aiworksImport({ onImported: openHistory, onBack: showSources, textOnly }));
+    const onBack = returnToChannel ? () => ctx.navigate('channels', { channel: 'aiworks' }) : showSources;
+    body.replaceChildren(aiworksImport({ onImported: openHistory, onBack, textOnly }));
   }
 
   function renderImportResult(summary, label = '聊天消息') {
@@ -142,7 +143,7 @@ export function mount(container, ctx) {
   }
 
   return {
-    show(params) { if (params?.source === 'aiworks') openRecording(false); else showSources(); },
+    show(params) { if (params?.source === 'aiworks') openRecording(false, params.returnToChannel === true); else showSources(); },
     hide() { ++revision; }
   };
 }

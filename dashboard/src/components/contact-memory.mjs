@@ -1,6 +1,7 @@
 import { api } from '../api.mjs';
 import { el, fmtTime, toast } from '../ui.mjs';
 import { contactIcon, setContactButton } from './contact-visuals.mjs';
+import { displayName } from '../display-name.mjs';
 
 // 侧栏默认只展示几条话题，其余收进「查看全部」弹窗，避免画像侧栏被长列表撑开
 const PREVIEW_TOPICS = 3;
@@ -113,7 +114,7 @@ export function memoryPanel(contact, { collapsed: initialCollapsed = false, onCo
         el('header', { class: 'contact-topic-modal-head' },
           el('div', { class: 'contact-topic-modal-title' },
             el('h3', { id: 'contact-topic-modal-title', text: '全部聊天话题总结' }),
-            el('span', { class: 'contact-topic-modal-sub', text: `${contact.remark || contact.name} · 基于聊天记录生成` })
+            el('span', { class: 'contact-topic-modal-sub', text: `${displayName(contact)} · 基于聊天记录生成` })
           ),
           closeButton
         ),

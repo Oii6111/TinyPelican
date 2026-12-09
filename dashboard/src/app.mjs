@@ -1,5 +1,6 @@
 import { api } from './api.mjs';
 import { el } from './ui.mjs';
+import { mount as home } from './views/home.mjs';
 import { mount as chat } from './views/chat.mjs';
 import { mount as channels } from './views/channels.mjs';
 import { mount as contacts } from './views/contacts.mjs';
@@ -11,6 +12,7 @@ import { mount as settings } from './views/settings.mjs';
 document.documentElement.classList.toggle('desktop-shell', /Windows/.test(navigator.userAgent) && /Electron\//.test(navigator.userAgent));
 
 const NAV_ICONS = {
+  home: '<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>',
   channels: '<svg viewBox="0 0 24 24"><path d="M5 5.5h14v10H9l-4 3v-13Z"/><path d="M8 9h8M8 12h5"/></svg>',
   memory: '<svg viewBox="0 0 24 24"><path d="M12 4a7.5 7.5 0 0 0-7.2 9.5L4 18l4.2-.8A7.5 7.5 0 1 0 12 4Z"/><circle cx="12" cy="11.5" r="2.2"/><path d="M12 8v1"/></svg>',
   agent: '<svg viewBox="0 0 24 24"><path d="M14.3 6.5a4.5 4.5 0 0 0-5.6 5.6L3.6 17.2a2.2 2.2 0 0 0 3.2 3.2l5.1-5.1a4.5 4.5 0 0 0 5.6-5.6l-3.2 3.2-3.2-3.2Z"/><path d="m17.5 3 .6 2.4L20.5 6l-2.4.6-.6 2.4-.6-2.4L14.5 6l2.4-.6ZM5 3v4M3 5h4"/></svg>',
@@ -53,12 +55,11 @@ NAV.splice(NAV.indexOf(channelNavigation), 1);
 const viewBox = document.getElementById('view');
 const foot = document.getElementById('sidebar-foot');
 const instances = {};
-const viewParams = {};
 let currentId = null;
 
 const ctx = { navigate: (id, params) => id === 'settings' ? openSettings(params) : show(id, params), closeSettings: () => closeSettings() };
 
-function mountView(id, mount, params) {
+function mountView(id, mount) {
   const sec = el('section', { class: 'view', 'data-view': id, style: 'display:none;' });
   viewBox.append(sec);
   try {
@@ -67,10 +68,14 @@ function mountView(id, mount, params) {
     sec.append(el('div', { class: 'empty', text: '视图加载失败：' + ((e && e.message) || e) }));
     instances[id] = { show() {}, hide() {} };
   }
-  if (params) viewParams[id] = params;
 }
 
-// ---------- 顶部：对话板块（独立，默认启动页） ----------
+const homeBtn = el('button', { class: 'nav-item nav-standalone', 'data-view': 'home', onclick: () => show('home') },
+  navIcon('home'), el('span', { text: '首页' }));
+nav.append(homeBtn);
+mountView('home', home);
+
+const lowerNav = el('div', { class: 'lower-nav' });
 const chatBtn = el('button', { class: 'nav-item nav-standalone chat-nav-toggle', 'data-view': 'chat', 'aria-expanded': 'true', 'aria-controls': 'dsh-sidebar-panel' },
   navIcon('chat'),
   el('span', { text: '对话' }),
@@ -83,6 +88,8 @@ const chatNavGroup = el('div', { class: 'chat-nav-group open' }, chatBtn, chatSi
 let chatExpanded = true;
 function setChatExpanded(open) {
   chatExpanded = open;
+  lowerNav.hidden = open;
+  nav.classList.toggle('chat-expanded', open);
   chatNavGroup.classList.toggle('open', open);
   chatSidebarPanel.hidden = !open;
   chatBtn.setAttribute('aria-expanded', String(open));
@@ -97,7 +104,7 @@ chatBtn.onclick = () => {
   if (currentId === 'chat') setChatExpanded(!chatExpanded);
   else show('chat');
 };
-nav.append(chatNavGroup);
+nav.append(chatNavGroup, lowerNav);
 mountView('chat', chat);
 
 const scheduleBtn = el('button', { class: 'nav-item nav-standalone', 'data-view': 'schedule-dashboard' },
@@ -105,7 +112,7 @@ const scheduleBtn = el('button', { class: 'nav-item nav-standalone', 'data-view'
   el('span', { text: '日历与日程' })
 );
 scheduleBtn.onclick = () => show('schedule-dashboard');
-nav.append(scheduleBtn);
+lowerNav.append(scheduleBtn);
 mountView('schedule-dashboard', scheduleDashboard);
 
 const channelsBtn = el('button', { class: 'nav-item nav-standalone', 'data-view': 'channels' },
@@ -113,7 +120,7 @@ const channelsBtn = el('button', { class: 'nav-item nav-standalone', 'data-view'
   el('span', { text: channelNavigation.group })
 );
 channelsBtn.onclick = () => show('channels');
-nav.append(channelsBtn);
+lowerNav.append(channelsBtn);
 mountView('channels', channels);
 
 for (const g of NAV) {
@@ -130,7 +137,7 @@ for (const g of NAV) {
     mountView(item.id, item.mount);
   }
   btn.onclick = () => toggleGroup(g.id);
-  nav.append(el('div', { class: 'nav-group' }, btn, sub));
+  lowerNav.append(el('div', { class: 'nav-group' }, btn, sub));
   g._sub = sub;
   g._btn = btn;
 }
@@ -142,13 +149,13 @@ mountView('settings', settings);
 
 let settingsOpen = false;
 function openSettings(params) {
-  if (params) viewParams.settings = params;
   const sec = viewBox.querySelector('[data-view="settings"]');
   if (!sec) return;
   settingsOpen = true;
   sec.style.display = '';
   settingsBtn.classList.add('active');
   settingsBtn.setAttribute('aria-expanded', 'true');
+  instances.chat?.connect?.();
   instances.settings?.show?.(params);
 }
 
@@ -180,7 +187,6 @@ function toggleGroup(id) {
 
 function show(id, params) {
   if (settingsOpen) closeSettings();
-  if (params) viewParams[id] = params;
   setChatExpanded(id === 'chat');
   if (id === 'chat') for (const group of NAV) setGroupOpen(group, false);
   // 打开所属分组
@@ -206,7 +212,7 @@ function show(id, params) {
 
   const sec = viewBox.querySelector('[data-view="' + id + '"]');
   if (sec) sec.style.display = '';
-  if (instances[id] && instances[id].show) instances[id].show(viewParams[id]);
+  if (instances[id] && instances[id].show) instances[id].show(params);
 }
 
 (async () => {
@@ -218,5 +224,4 @@ function show(id, params) {
   }
 })();
 
-// 默认启动：空的新对话
-show('chat');
+show('home');

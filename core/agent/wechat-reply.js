@@ -58,7 +58,8 @@ async function answerWechatMessage({ message, history = [], userId = 'default', 
     contact: '',
     context: socialGoal ? `当前联系人的社交目标：${socialGoal}。生成回复时请把握分寸、语气和推进方向。` : ''
   });
-  const web = await dshWeb.ask({ userId, text: msg, initialPrompt });
+  // 兜底会话与主会话独立。即使它已有旧历史，也必须带上本轮之前的真实微信对话。
+  const web = await dshWeb.ask({ userId, text: initialPrompt, initialPrompt, waitForTurnEnd: true });
   if (web.ok) return { ok: true, text: web.text, mode: 'dsh-web' };
 
   // 3080 不可用时回退到一次性 headless，保证功能不中断。

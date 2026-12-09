@@ -113,6 +113,7 @@ test('画像卡片展示真实数据、编辑后完整替换保存，数据管�
     await settle();
     const saved = calls.find((entry) => entry.url.endsWith('/profile') && entry.body);
     assert.equal(saved.body.profileMode, 'replace');
+    assert.equal(saved.body.socialGoal, '', '画像清空目的时显式清空规范字段');
     assert.ok(Object.values(saved.body.profile).every((section) => Object.keys(section).length === 0));
     assert.match(byClass(root, 'contact-profile-preview')[0].textContent, /暂无画像信息/);
     assert.ok(byClass(root, 'wechat-profile-editor').every((entry) => !/学生|上海|电影|保持联系/.test(entry.value)));
@@ -133,7 +134,7 @@ test('聊天按日分组、合并连续时间，历史加载保持顺序，按�
       return { messages: [
         { id: 2, ts: '2026-09-25T20:32:00', name: '我', content: '刚想说', isOwner: true },
         { id: 3, ts: '2026-09-25T20:33:00', name: '我', content: '要么就是哪吒', isOwner: true },
-        { id: 4, ts: '2026-09-25T20:44:00', name: contact.name, content: '[图片]', type: 'image', isOwner: false }
+        { id: 4, ts: '2026-09-25T20:44:00', name: contact.name, content: '[图片]', type: 'image', isOwner: false, source: 'aiworks' }
       ], hasMore: true };
     }
     return contact;
@@ -152,6 +153,7 @@ test('聊天按日分组、合并连续时间，历史加载保持顺序，按�
     assert.equal(byClass(fixture.root, 'wechat-msg-body').flatMap((entry) => entry.children.filter((child) => child.tagName === 'time')).length, 2);
     assert.equal(byClass(fixture.root, 'continued').length, 1);
     assert.match(byClass(fixture.root, 'contact-image-placeholder')[0].textContent, /原图暂不可用/);
+    assert.equal(byClass(fixture.root, 'contact-message-source')[0].textContent, '思必驰录音');
     assert.equal(fixture.root.all().filter((entry) => entry.tagName === 'img').length, 0);
     await button(fixture.root, '查看更多聊天记录').click();
     assert.deepEqual(byClass(fixture.root, 'wechat-bubble').map((entry) => entry.textContent), ['更早的聊天', '刚想说', '要么就是哪吒', '图片原图暂不可用']);

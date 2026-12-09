@@ -22,6 +22,16 @@ function isoFromInput(value) {
   return value ? new Date(value).toISOString() : null;
 }
 
+function isDone(item) {
+  return item.status === 'done' || item.status === 'completed';
+}
+
+function isPastSchedule(schedule, now) {
+  const end = Date.parse(schedule.endAt);
+  const cutoff = Number.isFinite(end) ? end : Date.parse(schedule.startAt);
+  return cutoff <= now;
+}
+
 export function mount(container, options = {}) {
   empty(container);
   container.className = 'view';
@@ -29,8 +39,8 @@ export function mount(container, options = {}) {
   let modal = null;
   let page = 1;
   let refreshTimer = null;
-  let searchTimer = null;
   let loadVersion = 0;
+  let updateSelectAll = () => {};
   let category = 'all';
   let query = '';
   let sort = 'latest';
@@ -50,7 +60,7 @@ export function mount(container, options = {}) {
     el('option', { value: 'title', text: '名称优先' })
   );
   const filterButtons = new Map();
-  const filterOptions = [['all', '全部安排'], ['todo', '待办'], ['reminder', '提醒'], ['schedule', '日程'], ['open', '未完成'], ['done', '已完成']];
+  const filterOptions = [['all', '全部安排'], ['todo', '待办'], ['reminder', '提醒'], ['schedule', '日程'], ['open', '未完成'], ['done', '已完成'], ['expired', '已过期']];
   for (const [value, label] of filterOptions) {
     const button = el('button', { class: 'chip' + (value === category ? ' active' : '') },
       el('span', { class: 'chip-label', text: label }),
@@ -61,19 +71,17 @@ export function mount(container, options = {}) {
       category = value;
       page = 1;
       selected.clear();
-      updateBatch();
       filters.querySelectorAll('.chip').forEach((item) => item.classList.toggle('active', item === button));
-      load();
+      render();
     };
     filters.append(button);
   }
   search.oninput = () => {
     query = search.value.trim().toLowerCase();
     page = 1;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(load, 120);
+    render();
   };
-  sortSelect.onchange = () => { sort = sortSelect.value; page = 1; load(); };
+  sortSelect.onchange = () => { sort = sortSelect.value; page = 1; render(); };
   container.append(
     el('div', { class: 'board-head task-board-head' },
       el('div', {},
@@ -90,6 +98,7 @@ export function mount(container, options = {}) {
 
   function itemKey(item) { return `${item._entity}:${item.id}`; }
   function updateBatch() {
+    updateSelectAll();
     const count = selected.size;
     batch.hidden = count === 0;
     empty(batch);
@@ -100,7 +109,7 @@ export function mount(container, options = {}) {
       el('span', { class: 'task-batch-count', text: `已选 ${count} 项` }),
       el('button', { class: 'btn btn-confirm btn-sm', text: '批量完成', disabled: !hasCompletable, title: hasCompletable ? '' : '提醒和日程不能批量完成', onclick: bulkComplete }),
       el('button', { class: 'btn btn-danger btn-sm', text: '批量删除', onclick: bulkDelete }),
-      el('button', { class: 'btn btn-ghost btn-sm', text: '清除选择', onclick: () => { selected.clear(); updateBatch(); load(); } })
+      el('button', { class: 'btn btn-ghost btn-sm', text: '清除选择', onclick: () => { selected.clear(); render(); } })
     );
   }
   function selectionBox(item) {
@@ -449,10 +458,13 @@ export function mount(container, options = {}) {
     return rowWrap(row, panel, toggleButton, itemKey(task));
   }
 
-  function unifiedCard(item) {
+  function unifiedCard(item, now) {
     if (item._entity === 'todo') return card(item);
     const isReminder = item._entity === 'reminder';
-    const done = item.status === 'done' || item.status === 'completed';
+    const done = isDone(item);
+    const expired = !done && !isReminder && isPastSchedule(item, now);
+    const statusText = done ? '已完成' : expired ? '已过期' : isReminder && item.kind === 'cron' ? '周期提醒' : '已安排';
+    const badgeClass = done ? 'success' : expired || isReminder ? 'warn' : 'info';
     const time = isReminder
       ? (item.kind === 'cron' ? `下次提醒：${fmtTime(item.nextAt)}` : `提醒时间：${fmtTime(item.dueAt)}`)
       : `开始时间：${fmtTime(item.startAt)}${item.endAt ? ` · 结束时间：${fmtTime(item.endAt)}` : ''}`;
@@ -484,7 +496,7 @@ export function mount(container, options = {}) {
         )
       ),
       el('div', { class: 'task-time', text: time }),
-      el('div', { class: 'task-status' }, el('span', { class: 'badge ' + (done ? 'success' : isReminder ? 'warn' : 'info'), text: done ? '已完成' : isReminder && item.kind === 'cron' ? '周期提醒' : '已安排' })),
+      el('div', { class: 'task-status' }, el('span', { class: 'badge ' + badgeClass, text: statusText })),
       toggleButton
     );
     return rowWrap(row, panel, toggleButton, itemKey(item));
@@ -526,38 +538,46 @@ export function mount(container, options = {}) {
     try { tasks = await api.tasks.list(); } catch {}
     try { schedules = await api.schedules.list(); } catch {}
     if (version !== loadVersion) return;
-    const items = [
-      ...tasks.map((task) => ({ ...task, _entity: task.type === 'reminder' ? 'reminder' : 'todo' })),
-      ...schedules.map((schedule) => ({ ...schedule, _entity: 'schedule' }))
-    ];
-    const counts = {
-      all: items.filter((item) => item.status !== 'done' && item.status !== 'completed').length,
-      todo: items.filter((item) => item._entity === 'todo' && item.status !== 'done' && item.status !== 'completed').length,
-      reminder: items.filter((item) => item._entity === 'reminder' && item.status !== 'done' && item.status !== 'completed').length,
-      schedule: items.filter((item) => item._entity === 'schedule' && item.status !== 'done' && item.status !== 'completed').length,
-      open: items.filter((item) => item.status !== 'done' && item.status !== 'completed').length,
-      done: items.filter((item) => item.status === 'done' || item.status === 'completed').length
-    };
-    for (const [value] of filterOptions) {
-      const count = filterButtons.get(value)?.querySelector('.chip-count');
-      if (count) count.textContent = String(counts[value] || 0);
-    }
     itemCache.clear();
-    items.forEach((item) => itemCache.set(itemKey(item), item));
-    for (const key of selected) {
-      if (!itemCache.has(key)) selected.delete(key);
+    for (const task of tasks) {
+      const item = { ...task, _entity: task.type === 'reminder' ? 'reminder' : 'todo' };
+      itemCache.set(itemKey(item), item);
+    }
+    for (const schedule of schedules) {
+      const item = { ...schedule, _entity: 'schedule' };
+      itemCache.set(itemKey(item), item);
     }
     for (const key of expandedRows) {
       if (!itemCache.has(key)) expandedRows.delete(key);
     }
-    const filtered = items.filter((item) => {
-      const isDone = item.status === 'done' || item.status === 'completed';
-      const matchesCategory = category === 'done'
-        ? isDone
-        : !isDone && (category === 'all' || category === item._entity || category === 'open');
+    render();
+  }
+
+  function render() {
+    const now = Date.now();
+    const counts = { all: 0, todo: 0, reminder: 0, schedule: 0, open: 0, done: 0, expired: 0 };
+    const filtered = [];
+    for (const item of itemCache.values()) {
+      const bucket = isDone(item) ? 'done'
+        : item._entity === 'schedule' && isPastSchedule(item, now) ? 'expired' : item._entity;
+      counts[bucket]++;
+      const active = bucket !== 'done' && bucket !== 'expired';
+      if (active) {
+        counts.all++;
+        counts.open++;
+      }
+      const matchesCategory = category === bucket || (active && (category === 'all' || category === 'open'));
       const haystack = `${item.title || ''} ${item.detail || ''}`.toLowerCase();
-      return matchesCategory && (!query || haystack.includes(query));
-    });
+      if (matchesCategory && (!query || haystack.includes(query))) filtered.push(item);
+    }
+    for (const [value] of filterOptions) {
+      const count = filterButtons.get(value)?.querySelector('.chip-count');
+      if (count) count.textContent = String(counts[value]);
+    }
+    const filteredKeys = new Set(filtered.map(itemKey));
+    for (const key of selected) {
+      if (!filteredKeys.has(key)) selected.delete(key);
+    }
     filtered.sort((a, b) => {
       if (TYPE_ORDER[a._entity] !== TYPE_ORDER[b._entity]) return TYPE_ORDER[a._entity] - TYPE_ORDER[b._entity];
       if (sort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN');
@@ -570,8 +590,11 @@ export function mount(container, options = {}) {
       return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt));
     });
     empty(list);
+    updateSelectAll = () => {};
     if (!filtered.length) {
-      list.append(el('div', { class: 'empty', text: category === 'done' ? '还没有已完成的安排' : '没有待处理的安排' }));
+      const message = category === 'done' ? '还没有已完成的安排'
+        : category === 'expired' ? '没有符合条件的过期日程' : '没有待处理的安排';
+      list.append(el('div', { class: 'empty', text: message }));
       empty(pager);
       updateBatch();
       return;
@@ -580,15 +603,17 @@ export function mount(container, options = {}) {
     page = Math.min(page, totalPages);
     const start = (page - 1) * PAGE_SIZE;
     const pageItems = filtered.slice(start, start + PAGE_SIZE);
-    const selectAll = el('input', { type: 'checkbox', class: 'task-select', checked: pageItems.length > 0 && pageItems.every((item) => selected.has(itemKey(item))), 'aria-label': '选择当前页全部安排' });
+    const selectAll = el('input', { type: 'checkbox', class: 'task-select', 'aria-label': '跨页全选当前筛选结果', title: '跨页全选当前筛选结果' });
+    updateSelectAll = () => {
+      selectAll.checked = selected.size === filteredKeys.size;
+      selectAll.indeterminate = selected.size > 0 && !selectAll.checked;
+    };
     selectAll.onchange = () => {
-      for (const item of pageItems) {
-        const key = itemKey(item);
-        if (selectAll.checked) selected.add(key);
-        else selected.delete(key);
+      selected.clear();
+      if (selectAll.checked) {
+        for (const key of filteredKeys) selected.add(key);
       }
-      updateBatch();
-      load();
+      render();
     };
     list.append(el('div', { class: 'task-table-head' },
       el('span', {}, selectAll, '事项'),
@@ -602,7 +627,7 @@ export function mount(container, options = {}) {
         group = item._entity;
         list.append(el('div', { class: 'task-group-label', text: TYPE_LABELS[group] || '安排' }));
       }
-      list.append(unifiedCard(item));
+      list.append(unifiedCard(item, now));
     }
     renderPager(filtered.length, totalPages);
     updateBatch();
@@ -613,8 +638,8 @@ export function mount(container, options = {}) {
     if (total <= PAGE_SIZE) return;
     const prev = el('button', { class: 'btn btn-ghost btn-sm', text: '‹', disabled: page === 1 });
     const next = el('button', { class: 'btn btn-ghost btn-sm', text: '›', disabled: page === totalPages });
-    prev.onclick = () => { page--; load(); };
-    next.onclick = () => { page++; load(); };
+    prev.onclick = () => { page--; render(); };
+    next.onclick = () => { page++; render(); };
     pager.append(prev, el('span', { class: 'list-pager-label', text: `${page} / ${totalPages} · 共 ${total} 项` }), next);
   }
 
@@ -675,7 +700,7 @@ export function mount(container, options = {}) {
 
   return {
     show() { startPolling(); load(); },
-    hide() { stopPolling(); clearTimeout(searchTimer); close(); },
+    hide() { stopPolling(); close(); },
     openCreate(date) { buildCreateModal(date); },
     openEdit(task) { buildModal(task); }
   };

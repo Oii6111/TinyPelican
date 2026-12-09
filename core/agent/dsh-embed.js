@@ -58,6 +58,10 @@ function transformModule(source) {
       'className: SidebarRoot_module_css_default.logoRow,',
       'className: SidebarRoot_module_css_default.logoRow, "data-tp-brand-row": true,');
   }
+  if (source.includes('id: "@deepseek-ai/dsh-client-ui-workspace"')) {
+    const anchor = 'const uiWorkspace = new UiWorkspaceService(ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify);';
+    result = replaceBestEffort(result, anchor, anchor + '\nwindow.__TP_EMBED__.bindChatWorkspace(uiWorkspace, workspaces);');
+  }
   if (source.includes('id: "@deepseek-ai/dsh-client-ui-conversation"')) {
     result = replaceRequiredPattern(result, /"hero\.headline": "(?:探索未至之境|探索未知之境)"/g, '"hero.headline": "今天想做点什么？"');
     result = replaceRequired(result, 'className: HeroShell_module_css_default.previewBadge,', 'className: HeroShell_module_css_default.previewBadge, "data-tp-preview": true,');

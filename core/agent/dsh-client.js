@@ -338,10 +338,10 @@ function buildDshEnv(dshHome, config) {
   // 用户在小鹈鹕设置里配置了模型时，用该模型覆盖 DSH 默认模型
   writeGeneratedDshSettings(dshHome, config);
   const runtimeDataDir = path.resolve(dataDir() || PROJECT_ROOT);
-  const dshTempDir = path.join(runtimeDataDir, 'tmp', 'dsh-runtime');
-  try {
-    fs.mkdirSync(dshTempDir, { recursive: true });
-  } catch {}
+  const dshTempDir = process.platform === 'win32'
+    ? require('./dsh-temp').windowsDshTemp(process.env, [PROJECT_ROOT, runtimeDataDir])
+    : path.join(runtimeDataDir, 'tmp', 'dsh-runtime');
+  fs.mkdirSync(dshTempDir, { recursive: true });
   const env = {
     ...process.env,
     ...systemPromptEnv(),

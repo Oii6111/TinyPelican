@@ -515,6 +515,11 @@ function clearMemberMessages(name) {
   archive.remove(member.name);
   return Number(result.changes || 0);
 }
+// 重复制只补已存在私聊的空备注：不能按别人的备注匹配，更不能新建联系人或升级群成员。
+function fillCapturedContactRemark(platformId, remark) {
+  if (!platformId || !remark) return;
+  db.prepare("UPDATE member SET remark=?,updated_at=? WHERE platform_id=? AND kind='contact' AND TRIM(COALESCE(remark,''))=''").run(remark, new Date().toISOString(), platformId);
+}
 function ingestMessages(name, items = [], { kind = 'contact', remark = '' } = {}) {
   const contact = String(name || '').trim() || 'inbox';
   const memberKind = kind === 'group' ? 'group' : 'contact';
@@ -541,10 +546,13 @@ function ingestMessages(name, items = [], { kind = 'contact', remark = '' } = {}
   try {
     for (const item of (Array.isArray(items) ? items : [])) {
       const message = { name: String(item.name || item.sender || ''), ts: String(item.ts || item.timestamp || now), type: String(item.type || 'text'), content: String(item.content || '') };
-      const externalId = item.source === 'aiworks' ? item.externalId : undefined;
+      const source = typeof item.source === 'string' ? item.source : '';
+      const externalId = source && typeof item.externalId === 'string' && item.externalId ? item.externalId : undefined;
+      const sourceHash = value => crypto.createHash('sha256').update(JSON.stringify([value, member.id, externalId])).digest('hex');
       let hash = externalId
-        ? crypto.createHash('sha256').update(JSON.stringify(['aiworks', member.id, externalId])).digest('hex')
+        ? sourceHash(source)
         : hashMessage(contact, message);
+      const legacyRecordingHash = externalId && source === 'recording_import' ? sourceHash('aiworks') : '';
       const owner = typeof item.isOwner === 'boolean' ? Number(item.isOwner) : null;
       if (owner != null && !externalId) {
         const previous = findMessage.get(hash) || cold.byHash(hash);
@@ -555,11 +563,13 @@ function ingestMessages(name, items = [], { kind = 'contact', remark = '' } = {}
           if (archived.is_owner == null) cold.confirm(hash, owner);
           continue;
         }
-      } else if (cold.has(message, externalId ? hash : '')) continue;
+      } else if (externalId) {
+        if (findMessage.get(hash) || cold.byHash(hash) || (legacyRecordingHash && (findMessage.get(legacyRecordingHash) || cold.byHash(legacyRecordingHash)))) continue;
+      } else if (cold.has(message)) continue;
       let result;
       try {
         result = insert.run(member.id, message.name, message.ts, message.type, message.content, hash,
-          externalId ? 'aiworks' : '', owner, externalId || null, archive.messageTime(message.ts));
+          externalId ? source : '', owner, externalId || null, archive.messageTime(message.ts));
       } catch (error) {
         // node:sqlite 只会给一句 "unable to open database file"。把库路径、扩展错误码和
         // 临时目录带上——这类失败十有八九是 %TEMP% 不可写导致语句日志建不出来，
@@ -628,6 +638,29 @@ function searchMessages(query, { contact = '', limit = 50, config = require('../
     ORDER BY message.id DESC LIMIT ?`).all('%' + q + '%', cutoff, String(contact || ''), String(contact || ''), String(contact || ''), n).reverse().map(identify);
 }
 
+function searchArchivedMessages(name, query, { limit = 30, offset = 0, config } = {}) {
+  const key = String(name || '').trim();
+  const keyword = String(query || '').trim();
+  const member = key ? listMembers('').find(item => item.name === key) : null;
+  if (!member || member.kind === 'group' || member.kind === 'member' || !keyword) return { contact: '', total: 0, messages: [] };
+  const result = archive.search(member.name, keyword, { limit, offset });
+  const resolve = resolveMemberSpeaker(member, config);
+  return { contact: member.name, total: result.total, messages: result.messages.map(message => messageIdentity(message, resolve)) };
+}
+function searchMessagesForContact(name, query, { limit = 30, config } = {}) {
+  const keyword = String(query || '').trim();
+  const member = getMember(name);
+  if (!member || member.name !== name || member.kind === 'group' || member.kind === 'member' || !keyword) {
+    return { contact: '', messages: [] };
+  }
+  const size = Math.min(Math.max(Math.trunc(Number(limit)) || 30, 1), 100);
+  // Match by physical storage. An old import may stay here until the next archive sweep.
+  const resolve = resolveMemberSpeaker(member, config);
+  const rows = db.prepare(`SELECT id, sender, ts, type, content, source, is_owner FROM message
+    WHERE member_id=? AND instr(content, ?) > 0 ORDER BY ts_ms DESC, id DESC LIMIT ?`)
+    .all(member.id, keyword, size);
+  return { contact: member.name, messages: rows.reverse().map(row => ({ ...messageIdentity(row, resolve), name: row.sender })) };
+}
 function contactContext(name, { limit = 20, hotOnly = false, config } = {}) {
   const member = getMember(name);
   if (!member) return null;
@@ -638,6 +671,7 @@ function contactContext(name, { limit = 20, hotOnly = false, config } = {}) {
   const coverageFrom = [liveCoverage?.fromTs, archivedCoverage.fromTs].filter(Boolean).sort()[0] || '';
   const coverageTo = [liveCoverage?.toTs, archivedCoverage.toTs].filter(Boolean).sort().at(-1) || '';
   return {
+    memberId: member.id,
     contact: member.name,
     remark: member.remark || '',
     important: !!member.important,
@@ -756,12 +790,13 @@ function promoteContact(name) {
 function listGroupMembers(groupName) {
   const key = String(groupName || '').trim();
   if (!key) return [];
-  return db.prepare(`SELECT speaker.id,speaker.name,speaker.kind,link.display_name AS displayName,link.last_seen AS lastSeen
+  // remark 是纯展示字段（群成员列表里备注优先显示），name 仍是身份键，调用方按哪个都对得上。
+  return db.prepare(`SELECT speaker.id,speaker.name,speaker.remark,speaker.kind,link.display_name AS displayName,link.last_seen AS lastSeen
     FROM member_group_link link
     JOIN member speaker ON speaker.id=link.member_id
     JOIN member group_member ON group_member.id=link.group_id
     WHERE group_member.platform_id=? ORDER BY link.last_seen DESC, speaker.name COLLATE NOCASE`).all(key)
-    .map((row) => ({ ...row, id: Number(row.id) }));
+    .map((row) => ({ ...row, id: Number(row.id), remark: row.remark || '' }));
 }
 
 // 关系页面左侧「群聊」分区的数据：群名、人数、消息量、最近活跃。
@@ -837,4 +872,4 @@ function purgeInbox() {
   return count;
 }
 
-module.exports = { db, resolveMemberSpeaker, syncLegacy, listMembers, getMember, findUnannotatedMember, messages, archiveMessages, allMessages, historyPages, archiveExpired, messagesSince, searchMessages, contactContext, updateMember, deleteMember, clearMemberMessages, ingestMessages, updateMessageContent, getAttachment, attachmentExists, descriptionForSha, pruneAttachments, normalizeEmailAddress, listMemberEmails, findMembersByEmail, linkMemberEmail, unlinkMemberEmail, ensureGroup, findGroupByMembers, linkGroupMembers, promoteContact, listGroupMembers, listGroups, listGroupsForMember, groupObservationsForMember, purgeInbox };
+module.exports = { db, resolveMemberSpeaker, syncLegacy, listMembers, getMember, findUnannotatedMember, messages, archiveMessages, allMessages, historyPages, archiveExpired, messagesSince, searchMessages, searchMessagesForContact, searchArchivedMessages, contactContext, updateMember, deleteMember, clearMemberMessages, fillCapturedContactRemark, ingestMessages, updateMessageContent, getAttachment, attachmentExists, descriptionForSha, pruneAttachments, normalizeEmailAddress, listMemberEmails, findMembersByEmail, linkMemberEmail, unlinkMemberEmail, ensureGroup, findGroupByMembers, linkGroupMembers, promoteContact, listGroupMembers, listGroups, listGroupsForMember, groupObservationsForMember, purgeInbox };

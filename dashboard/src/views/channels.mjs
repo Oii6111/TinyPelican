@@ -9,9 +9,19 @@ const FUTURE_CHANNELS = [
   { id: 'feishu', art: 'feishu', name: '飞书', type: 'App', description: '连接飞书组织消息。' }
 ];
 
+const AIWORKS_CHANNEL = {
+  id: 'aiworks', art: 'aiworks', name: '思必驰录音',
+  type: '语音硬件 · 转写录入',
+  description: '从思必驰 App 同步已转写的录音笔记，经确认说话人后导入联系人聊天。'
+};
+
 function navigateSettings(ctx, section) {
   if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('settings-section', section);
   if (ctx && typeof ctx.navigate === 'function') ctx.navigate('settings');
+}
+
+function navigateAiworksImport(ctx) {
+  if (ctx && typeof ctx.navigate === 'function') ctx.navigate('chat-import', { source: 'aiworks', returnToChannel: true });
 }
 
 function statusBadge(status) {
@@ -19,10 +29,12 @@ function statusBadge(status) {
 }
 
 function channelIcon(channel, detail = false) {
-  return el('span', {
+  const icon = el('span', {
     class: (detail ? 'channel-detail-icon' : 'channel-index-icon') + ' channel-art channel-art-' + channel.art,
     'aria-hidden': 'true'
   });
+  if (channel.id === 'aiworks') icon.textContent = '音';
+  return icon;
 }
 
 function formatTime(value) {
@@ -87,7 +99,7 @@ export function mount(container, ctx = {}) {
       )
     );
     const actions = el('span', { class: 'channel-index-actions' }, statusBadge(status));
-    if (['wechat', 'email', 'search'].includes(channel.id)) {
+    if (['wechat', 'email', 'search', 'aiworks'].includes(channel.id)) {
       const test = el('button', { class: 'channel-index-action', type: 'button', title: '测试连接', 'aria-label': `${channel.name}测试连接`, text: '✓', onclick: async (event) => {
         event?.stopPropagation?.();
         test.disabled = true;
@@ -95,7 +107,8 @@ export function mount(container, ctx = {}) {
         try {
           if (channel.id === 'wechat') await api.wechat.status();
           else if (channel.id === 'email') await api.email.test();
-          else await api.webSearch.test();
+          else if (channel.id === 'search') await api.webSearch.test();
+          else await api.aiworks.status();
           test.title = '连接测试成功';
         } catch (error) {
           test.title = error.message || '连接测试失败';
@@ -105,8 +118,11 @@ export function mount(container, ctx = {}) {
         }
       } });
       actions.append(test);
-      const section = channel.id === 'wechat' ? 'wechat' : channel.id === 'email' ? 'email' : 'web-search';
-      actions.append(el('button', { class: 'channel-index-action', type: 'button', title: '打开配置', 'aria-label': `${channel.name}配置`, text: '⚙', onclick: (event) => { event?.stopPropagation?.(); navigateSettings(ctx, section); } }));
+      actions.append(el('button', { class: 'channel-index-action', type: 'button', title: channel.id === 'aiworks' ? '管理录音来源' : '打开配置', 'aria-label': `${channel.name}配置`, text: '⚙', onclick: (event) => {
+        event?.stopPropagation?.();
+        if (channel.id === 'aiworks') navigateAiworksImport(ctx);
+        else navigateSettings(ctx, channel.id === 'wechat' ? 'wechat' : channel.id === 'email' ? 'email' : 'web-search');
+      } }));
     }
     item.append(main, actions);
     item.setAttribute('data-channel-id', channel.id);
@@ -129,6 +145,7 @@ export function mount(container, ctx = {}) {
       { id: 'wechat', art: 'wechat', name: '微信', type: 'iLink 个人号 · 双向消息' },
       { id: 'email', art: 'email', name: '邮件', type: 'IMAP 收取 / SMTP 发送' },
       { id: 'search', art: 'search', name: '联网搜索', type: 'SearXNG / Kimi · 新鲜话题来源' },
+      AIWORKS_CHANNEL,
       ...FUTURE_CHANNELS
     ];
     all.forEach(channel => addIndexItem(channel, enabledList, disabledList));
@@ -241,6 +258,49 @@ export function mount(container, ctx = {}) {
     );
   }
 
+  function renderAiworks() {
+    const status = channelStatus('aiworks');
+    const { nav, panes, paneById } = tabs();
+    const check = el('button', { class: 'btn btn-sm', type: 'button', text: '检查账号状态' });
+    const message = el('span', { class: 'channel-inline-status', role: 'status' });
+    check.onclick = async () => {
+      check.disabled = true;
+      message.textContent = '正在检查连接…';
+      try {
+        const result = await api.aiworks.status();
+        message.textContent = result?.connected ? '思必驰账号已连接' : (result?.error || '尚未连接思必驰账号');
+      } catch (error) {
+        message.textContent = error.message || '暂时无法读取连接状态';
+      } finally {
+        check.disabled = false;
+      }
+    };
+    detail.append(detailHeader(AIWORKS_CHANNEL, status, [check, el('button', {
+      class: 'btn btn-primary btn-sm channel-config-action',
+      type: 'button',
+      text: status.enabled ? '管理设备与导入' : '连接思必驰账号',
+      onclick: () => navigateAiworksImport(ctx)
+    })]), nav, panes);
+    paneById.get('basic').append(
+      el('div', { class: 'channel-section-intro' }, el('h3', { text: '语音录入' }), el('p', { text: AIWORKS_CHANNEL.description })),
+      keyValue('账号连接', status.label),
+      keyValue('录音设备', '在思必驰 App 中配对录音卡或办公本'),
+      keyValue('转写来源', '思必驰 App 同步到云端的录音笔记'),
+      el('div', { class: 'channel-inline-actions' }, message)
+    );
+    paneById.get('rules').append(
+      el('div', { class: 'channel-section-intro' }, el('h3', { text: '导入规则' }), el('p', { text: '录音笔记先同步并完成转写，再由你选择笔记、联系人和说话人身份。' })),
+      el('label', { class: 'channel-rule-row' }, el('input', { type: 'checkbox', checked: true, disabled: true }), el('span', {}, el('strong', { text: '确认后写入联系人时间线' }), el('small', { text: '只导入你和所选联系人的发言，可逐段跳过其他说话人' }))),
+      el('label', { class: 'channel-rule-row' }, el('input', { type: 'checkbox', checked: true, disabled: true }), el('span', {}, el('strong', { text: '保留语音来源' }), el('small', { text: '录音转写与微信消息一起供联系人记忆和回复建议参考' })))
+    );
+    paneById.get('advanced').append(
+      el('div', { class: 'channel-section-intro' }, el('h3', { text: '来源与同步' }), el('p', { text: '这是语音硬件的单向录入来源，不会代替微信渠道收发消息。' })),
+      keyValue('来源标识', 'aiworks'),
+      keyValue('云端同步', '手动选择已同步笔记，不会自动拉取'),
+      keyValue('重复导入', '按笔记和转写片段去重')
+    );
+  }
+
   function renderFuture(id) {
     const channel = FUTURE_CHANNELS.find(item => item.id === id) || FUTURE_CHANNELS[0];
     const status = { tone: 'muted', label: '未接入', enabled: false, meta: '规划中' };
@@ -259,7 +319,8 @@ export function mount(container, ctx = {}) {
         el('div', { class: 'channel-add-options' },
           el('button', { class: 'channel-add-option', type: 'button', onclick: () => { state.selected = 'wechat'; renderIndex(); renderDetail('wechat'); } }, channelIcon({ art: 'wechat' }), el('strong', { text: '微信' }), el('small', { text: 'iLink 个人号' })),
           el('button', { class: 'channel-add-option', type: 'button', onclick: () => { state.selected = 'email'; renderIndex(); renderDetail('email'); } }, channelIcon({ art: 'email' }), el('strong', { text: '邮件' }), el('small', { text: 'IMAP / SMTP' })),
-          el('button', { class: 'channel-add-option', type: 'button', onclick: () => { state.selected = 'search'; renderIndex(); renderDetail('search'); } }, channelIcon({ art: 'search' }), el('strong', { text: '联网搜索' }), el('small', { text: 'SearXNG / Kimi' }))
+          el('button', { class: 'channel-add-option', type: 'button', onclick: () => { state.selected = 'search'; renderIndex(); renderDetail('search'); } }, channelIcon({ art: 'search' }), el('strong', { text: '联网搜索' }), el('small', { text: 'SearXNG / Kimi' })),
+          el('button', { class: 'channel-add-option', type: 'button', onclick: () => { state.selected = 'aiworks'; renderIndex(); renderDetail('aiworks'); } }, channelIcon(AIWORKS_CHANNEL), el('strong', { text: '思必驰录音' }), el('small', { text: '语音转写导入' }))
         )
       )
     );
@@ -271,14 +332,17 @@ export function mount(container, ctx = {}) {
     if (id === 'wechat') return renderWechat();
     if (id === 'email') return renderEmail();
     if (id === 'search') return renderSearch();
+    if (id === 'aiworks') return renderAiworks();
     return renderFuture(id);
   }
 
-  async function load() {
-    const [wxResult, emailResult, searchResult] = await Promise.allSettled([api.wechat.status(), api.email.status(), api.webSearch.status()]);
+  async function load(params = {}) {
+    if (params?.channel === 'aiworks') state.selected = 'aiworks';
+    const [wxResult, emailResult, searchResult, aiworksResult] = await Promise.allSettled([api.wechat.status(), api.email.status(), api.webSearch.status(), api.aiworks.status()]);
     const wx = wxResult.status === 'fulfilled' ? (wxResult.value || {}) : {};
     const email = emailResult.status === 'fulfilled' ? (emailResult.value || {}) : {};
     const search = searchResult.status === 'fulfilled' ? (searchResult.value || {}) : {};
+    const aiworks = aiworksResult.status === 'fulfilled' ? (aiworksResult.value || {}) : {};
     const account = email.account || email.config || {};
     const sync = email.sync || {};
     const emailError = email.error || account.last_error || sync.last_error || '';
@@ -293,6 +357,15 @@ export function mount(container, ctx = {}) {
       ['email', { enabled: emailEnabled, tone: emailTone, label: emailLabel, meta: emailError || (email.lastSyncAt || sync.last_sync_at ? `最近成功同步于 ${formatTime(email.lastSyncAt || sync.last_sync_at)}` : '尚未同步'), account: account.address || email.address, lastSync: formatTime(email.lastSyncAt || sync.last_sync_at), enabled: emailEnabled, importantPush: email.importantPush, cursor: sync.cursor, queue: email.queue, error: emailError, errorAt: emailError && account.updated_at ? formatTime(account.updated_at) : '' }],
       ['search', { enabled: searchEnabled, tone: search.ready ? 'info' : (searchEnabled ? 'warn' : 'muted'), label: search.ready ? '已启用' : (searchEnabled ? '待配置' : '已关闭'), meta: search.provider === 'moonshot' ? '当前服务 Kimi' : '当前服务 SearXNG', provider: search.provider === 'moonshot' ? 'Kimi' : 'SearXNG', lastTest: search.lastTest?.at ? formatTime(search.lastTest.at) : '尚未测试' }]
     ]);
+    const aiworksConnected = aiworks.connected === true;
+    const aiworksError = String(aiworks.error || '');
+    state.channels.set('aiworks', {
+      enabled: aiworksConnected,
+      tone: aiworksError ? 'error' : aiworksConnected ? 'info' : 'muted',
+      label: aiworksError ? '连接异常' : aiworksConnected ? '已连接' : '未连接',
+      meta: aiworksError || (aiworksConnected ? (aiworks.persistent ? '思必驰云端录音来源' : '已连接，重启后需重连') : '连接账号后导入录音转写'),
+      persistent: aiworks.persistent === true
+    });
     FUTURE_CHANNELS.forEach(channel => state.channels.set(channel.id, { enabled: false, tone: 'muted', label: '未接入', meta: '规划中' }));
     state.loaded = true;
     renderIndex();

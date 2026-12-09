@@ -1,0 +1,14 @@
+{
+  "name": "@tinypelican/dsh-memewiki",
+  "version": "0.1.20",
+  "private": true,
+  "description": "Read-only adaptation of the upstream dsh-memewiki tool for TinyPelican",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "engines": { "node": ">=22.13.0" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thawline/dsh-memewiki.git"
+  }
+}
