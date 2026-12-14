@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>小鹈鹕 情感大师 · 宣传片</title>
+<style>
+@font-face{font-family:"Noto Sans SC";src:url("assets/fonts/NotoSansSC-VF.ttf") format("truetype");font-weight:100 900;font-display:block}
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-VF.ttf") format("truetype");font-weight:100 900;font-display:block}
+:root{--bg:#fffaf7;--bg2:#fdf1ec;--ink:#3a2724;--ink2:#6e5550;--muted:#a08a85;--line:#f0dcd5;--card:#fff;--accent:#d9857a;--accent-d:#b9584b;--accent-soft:#fff0ed;--me:#3b6fd1;--her:#c95d4f;--good:#2f8a5b;--dark:#22171a;--dark2:#2e2023;--amber:#ffd08a;--blue:#8fb0ee;--rose:#ee9d92;--mint:#9fe6bf}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#22171a}
+body{font-family:"Inter","Noto Sans SC","Microsoft YaHei",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#22171a}
+#lightbase{position:absolute;left:0;top:0;width:1920px;height:1080px;background:var(--bg);display:none}
+.scene{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;display:none;transform-origin:50% 50%}
+.light{background:var(--bg);color:var(--ink)}
+.dark{background:var(--dark);color:#fff}
+.blob{position:absolute;border-radius:50%;pointer-events:none}
+.lb1{right:-220px;top:-280px;width:920px;height:920px;background:radial-gradient(closest-side,#ffd9cf 0%,rgba(255,217,207,0) 70%)}
+.lb2{left:-280px;top:520px;width:720px;height:720px;background:radial-gradient(closest-side,#ffe9d6,rgba(255,233,214,0) 70%)}
+.grad{background:linear-gradient(100deg,#e58a7c,#f0b06a);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* S1 */
+.bub{position:absolute;display:flex;align-items:flex-end;gap:18px;transform-origin:0 100%;opacity:0}
+.av{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#e9a15f,#d9857a);color:#fff;font-weight:800;font-size:28px;display:flex;align-items:center;justify-content:center;flex:none}
+.bb{background:#fff3ea;color:#3a2724;font-size:42px;font-weight:500;line-height:1.35;padding:20px 30px;border-radius:30px 30px 30px 8px;box-shadow:0 18px 40px -18px rgba(0,0,0,.55);white-space:nowrap}
+#s1right{position:absolute;left:960px;top:300px;width:860px}
+#s1eyebrow{font-size:36px;color:rgba(255,255,255,.62);letter-spacing:.1em;opacity:0}
+#s1l1,#s1l2{font-size:104px;line-height:1.24;font-weight:900;color:#fff7f1;letter-spacing:.01em;opacity:0}
+#s1l1{margin-top:26px}
+#s1bar{height:8px;border-radius:4px;background:linear-gradient(90deg,#e58a7c,#f0b06a);margin-top:44px;width:0;opacity:0}
+
+/* S2 */
+#s2lock{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:50% 46%}
+#s2logo{position:absolute;left:835px;top:180px;width:250px;height:258px;opacity:0}
+#s2name{position:absolute;left:0;width:1920px;top:470px;text-align:center;font-size:110px;font-weight:900;letter-spacing:.03em;opacity:0}
+#s2tag{position:absolute;left:0;width:1920px;top:640px;text-align:center;font-size:46px;color:var(--ink2);font-weight:500;letter-spacing:.08em;opacity:0}
+#s2pillwrap{position:absolute;left:0;width:1920px;top:770px;text-align:center}
+#s2pill{display:inline-block;font-size:30px;font-weight:700;color:var(--accent-d);background:var(--accent-soft);border:1px solid #f3d2cb;padding:12px 30px;border-radius:999px;letter-spacing:.06em;opacity:0}
+
+/* product */
+.step{position:absolute;left:110px;top:280px;width:540px;display:none}
+.chip{display:inline-block;font-size:24px;font-weight:800;color:var(--accent-d);background:var(--accent-soft);padding:8px 20px;border-radius:999px;letter-spacing:.1em}
+.step h2{font-size:66px;line-height:1.16;font-weight:900;margin:26px 0 22px;letter-spacing:.01em}
+.step p{font-size:28px;line-height:1.62;color:var(--ink2);margin:0}
+#pdots{position:absolute;left:110px;top:810px;display:flex;gap:12px}
+#pdots i{display:block;height:14px;border-radius:7px;background:var(--line);width:14px}
+#pdevice{position:absolute;left:690px;top:153px;width:1180px;height:774px;border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:0 50px 120px -40px rgba(120,60,50,.45);overflow:hidden}
+.pbar{height:36px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#fbf3f0;border-bottom:1px solid var(--line)}
+.pbar i{width:11px;height:11px;border-radius:50%;background:#f1c9c0}
+.pbar i:nth-child(2){background:#f3dcb0}.pbar i:nth-child(3){background:#cfe3c9}
+.pbar span{margin-left:12px;font-size:13px;color:var(--muted)}
+#pview{position:relative;width:1180px;height:737.5px;overflow:hidden;background:#fffaf7}
+.pimg{position:absolute;left:0;top:0;width:2880px;height:1800px;transform-origin:0 0;display:none}
+.pring{position:absolute;border:4px solid var(--accent);border-radius:16px;box-shadow:0 0 0 6px rgba(217,133,122,.22),0 0 44px rgba(217,133,122,.35);display:none}
+.pmask{position:absolute;border-radius:10px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);display:none}
+#ptoast{position:absolute;left:44px;bottom:40px;display:flex;align-items:center;gap:16px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 28px;box-shadow:0 24px 60px -22px rgba(120,60,50,.5);font-size:28px;font-weight:700;color:var(--ink);opacity:0}
+#ptoast i{width:40px;height:40px;border-radius:50%;background:#e8f5ee;color:var(--good);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:24px;font-weight:900}
+
+/* S7 */
+#s7title{position:absolute;left:0;width:1920px;top:140px;text-align:center;font-size:82px;font-weight:900;letter-spacing:.03em;opacity:0}
+#s7sub{position:absolute;left:0;width:1920px;top:268px;text-align:center;font-size:34px;color:rgba(255,255,255,.62);letter-spacing:.04em;opacity:0}
+.s7card{position:absolute;top:400px;width:520px;height:380px;border-radius:30px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:44px;opacity:0}
+.s7ic{width:90px;height:90px;border-radius:26px;background:rgba(217,133,122,.2);display:flex;align-items:center;justify-content:center}
+.s7card h3{font-size:46px;font-weight:800;margin:32px 0 14px;letter-spacing:.02em}
+.s7card p{font-size:28px;line-height:1.55;color:rgba(255,255,255,.72);margin:0}
+.s7card .s7n{font-size:22px;line-height:1.5;color:rgba(255,255,255,.5);margin-top:22px;padding-top:20px;border-top:1px solid rgba(255,255,255,.12)}
+
+/* demo common */
+.dpill{position:absolute;left:110px;top:74px;font-size:26px;font-weight:700;color:var(--amber);background:rgba(255,208,138,.14);border:1.5px solid rgba(255,208,138,.6);padding:10px 24px;border-radius:999px;letter-spacing:.05em;opacity:0}
+.dtitle{position:absolute;left:110px;top:138px;font-size:66px;font-weight:900;letter-spacing:.01em;opacity:0}
+.dsub{position:absolute;left:110px;top:236px;font-size:30px;color:rgba(255,255,255,.62);opacity:0}
+.panel{position:absolute;top:320px;height:600px;border-radius:26px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);overflow:hidden;opacity:0}
+.phead{position:absolute;left:0;right:0;top:0;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;font-size:26px;font-weight:700;color:rgba(255,255,255,.92);border-bottom:1px solid rgba(255,255,255,.08)}
+.phead em{font-style:normal;font-weight:500;color:rgba(255,255,255,.55);font-size:24px}
+.phead .on{color:var(--mint);font-size:22px;font-weight:700}
+
+/* S8 */
+#vlist{position:absolute;left:0;right:0;top:64px;height:440px;overflow:hidden}
+.vmsg{position:absolute;left:32px;right:32px;display:flex;flex-direction:column;align-items:flex-start;opacity:0}
+.vmsg.me{align-items:flex-end}
+.vmeta{font-size:20px;color:rgba(255,255,255,.5);margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.vtag{font-size:18px;color:var(--mint);background:rgba(159,230,191,.14);padding:3px 10px;border-radius:999px;font-weight:700}
+.vbub{max-width:600px;font-size:30px;line-height:1.45;padding:16px 24px;border-radius:22px 22px 22px 6px;background:#fff3ea;color:#3a2724;font-weight:500}
+.vmsg.me .vbub{background:#3b6fd1;color:#fff;border-radius:22px 22px 6px 22px}
+.vtxt{display:inline-block}
+#vwave{position:absolute;left:32px;right:32px;bottom:20px;height:56px;display:flex;align-items:center;gap:6px}
+#vwave i{display:block;flex:1;height:10%;border-radius:3px;background:rgba(255,255,255,.35)}
+#vratio{position:absolute;left:32px;right:32px;top:80px}
+#vratio .lab{display:flex;justify-content:space-between;font-size:22px;color:rgba(255,255,255,.6);margin-bottom:10px}
+#vratio .lab b{color:#fff;font-weight:800}
+.vbar{height:18px;border-radius:9px;overflow:hidden;display:flex;background:rgba(255,255,255,.08)}
+#vbarMe{background:var(--blue);height:100%;width:50%}
+#vbarHer{background:var(--rose);height:100%;width:50%}
+#vmood{position:absolute;left:32px;right:32px;top:146px;height:104px;display:flex;align-items:center;justify-content:space-between}
+#vmood .l span{display:block;font-size:22px;color:rgba(255,255,255,.6)}
+#vmoodNum{font-size:70px;font-weight:900;color:var(--rose);line-height:1.05}
+#vtips{position:absolute;left:32px;right:32px;top:274px;height:312px}
+.vtip{position:absolute;left:0;right:0;top:0;border-radius:18px;padding:16px 22px;background:rgba(159,230,191,.1);border-left:5px solid var(--mint);opacity:0}
+.vtip.whisper{background:rgba(143,176,238,.14);border-left-color:var(--blue)}
+.vtip .vt{font-size:22px;font-weight:800;color:var(--mint);margin-bottom:8px}
+.vtip.whisper .vt{color:#c3d4fb}
+.vtip p{font-size:25px;line-height:1.4;margin:0;color:rgba(255,255,255,.94)}
+
+/* S9 */
+#cscore{font-size:118px;font-weight:900;line-height:1;color:#fff}
+#cscore small{font-size:34px;font-weight:500;color:rgba(255,255,255,.55);margin-left:10px}
+#cbadge{display:inline-block;font-size:24px;font-weight:700;color:var(--mint);background:rgba(159,230,191,.14);padding:8px 18px;border-radius:999px;margin-left:22px;vertical-align:middle}
+.clegend{position:absolute;right:36px;top:30px;font-size:21px;color:rgba(255,255,255,.7);display:flex;gap:22px}
+.clegend i{display:inline-block;width:22px;height:10px;border-radius:5px;margin-right:8px;vertical-align:middle}
+#ctabs{position:absolute;left:32px;right:32px;top:28px;display:flex;gap:12px}
+.ctab{flex:1;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:700;color:rgba(255,255,255,.62);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}
+.cpane{position:absolute;left:32px;right:32px;top:112px;height:460px;opacity:0}
+.csay{display:flex;gap:18px;align-items:flex-start;background:rgba(255,255,255,.07);border-radius:20px;padding:20px 24px;height:130px}
+.csay img{width:62px;height:64px;flex:none}
+.csay p{margin:0;font-size:30px;line-height:1.5;color:rgba(255,255,255,.94)}
+.crow{position:absolute;left:0;right:0;top:148px;display:flex;gap:16px}
+.cmini{flex:1;height:310px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);padding:22px 22px}
+.cmini .k{font-size:21px;color:rgba(255,255,255,.55);font-weight:700;letter-spacing:.04em}
+.cmini h6{font-size:27px;font-weight:800;margin:12px 0 12px;line-height:1.3;color:#fff}
+.cmini p{font-size:23px;line-height:1.55;margin:0;color:rgba(255,255,255,.78)}
+.cmini s{color:rgba(255,255,255,.45);text-decoration-color:rgba(255,255,255,.5)}
+.cmini ins{text-decoration:none;color:var(--mint)}
+.sw{display:flex;gap:8px;margin-top:12px}
+.sw i{display:block;width:38px;height:38px;border-radius:10px}
+
+/* S10 */
+#s10lock{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:50% 44%}
+#s10logo{position:absolute;left:866px;top:96px;width:188px;height:194px;opacity:0}
+#s10name{position:absolute;left:0;width:1920px;top:306px;text-align:center;font-size:92px;font-weight:900;letter-spacing:.03em;opacity:0}
+#s10tag{position:absolute;left:0;width:1920px;top:436px;text-align:center;font-size:42px;color:var(--ink2);font-weight:500;letter-spacing:.08em;opacity:0}
+#s10ctawrap{position:absolute;left:0;width:1920px;top:548px;text-align:center}
+#s10cta{display:inline-block;background:var(--accent);color:#fff;font-size:46px;font-weight:700;padding:26px 62px;border-radius:999px;box-shadow:0 24px 54px -18px rgba(201,93,79,.85);letter-spacing:.03em;opacity:0}
+#s10cta b{font-weight:900;letter-spacing:.04em}
+#s10chips{position:absolute;left:0;width:1920px;top:712px;text-align:center}
+#s10chips span{display:inline-block;font-size:26px;color:var(--ink2);border:1px solid var(--line);background:#fff;padding:10px 24px;border-radius:999px;margin:0 8px;opacity:0}
+#s10fine{position:absolute;left:0;width:1920px;top:806px;text-align:center;font-size:21px;line-height:1.75;color:var(--muted);opacity:0}
+
+/* global */
+#sub{position:absolute;left:0;width:1920px;bottom:52px;text-align:center;opacity:0}
+#subText{display:inline-block;font-size:40px;font-weight:500;line-height:1.3;color:#fff;background:rgba(28,18,20,.7);padding:14px 36px;border-radius:16px;letter-spacing:.02em}
+#ailabel{position:absolute;right:56px;top:44px;font-size:22px;color:rgba(255,255,255,.75);letter-spacing:.04em;opacity:0}
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="lightbase"></div>
+
+<div class="scene dark" id="sc-s1">
+  <div class="blob" id="s1g1" style="left:-260px;top:-320px;width:1200px;height:1200px;background:radial-gradient(closest-side,rgba(217,133,122,.30),rgba(217,133,122,0))"></div>
+  <div class="blob" id="s1g2" style="left:1080px;top:500px;width:1100px;height:1100px;background:radial-gradient(closest-side,rgba(233,161,95,.18),rgba(233,161,95,0))"></div>
+  <div class="bub" id="b1" style="left:130px;top:240px"><div class="av">她</div><div class="bb">我不吃香菜</div></div>
+  <div class="bub" id="b2" style="left:200px;top:380px"><div class="av">她</div><div class="bb">周末想去看展</div></div>
+  <div class="bub" id="b3" style="left:150px;top:520px"><div class="av">她</div><div class="bb">今天加班好累</div></div>
+  <div class="bub" id="b4" style="left:230px;top:660px"><div class="av">她</div><div class="bb">对了，我家猫叫年糕</div></div>
+  <div id="s1right">
+    <div id="s1eyebrow">你还记得吗？</div>
+    <div id="s1l1">重要的话，</div>
+    <div id="s1l2">都藏在<span class="grad">聊天里</span>。</div>
+    <div id="s1bar"></div>
+  </div>
+</div>
+
+<div class="scene light" id="sc-s2">
+  <div class="blob lb1"></div><div class="blob lb2"></div>
+  <div id="s2lock">
+    <img id="s2logo" src="assets/logo.png" alt="">
+    <div id="s2name">小鹈鹕 情感大师</div>
+    <div id="s2tag">把感受说清楚，把关系照顾好</div>
+    <div id="s2pillwrap"><span id="s2pill">本地优先的 AI 情感副驾驶</span></div>
+  </div>
+</div>
+
+<div class="scene light" id="sc-prod">
+  <div class="blob lb1"></div><div class="blob lb2"></div>
+  <div class="step" id="ptxt0"><span class="chip">01 · 采集</span><h2>微信复制即导入</h2><p>剪贴板自动识别聊天格式，区分你和对方，去重后归档到联系人。</p></div>
+  <div class="step" id="ptxt1"><span class="chip">02 · 理解</span><h2>关系画像与话题</h2><p>AI 提炼身份、近况、兴趣和边界，按时间线整理你们聊过的话题。</p></div>
+  <div class="step" id="ptxt2"><span class="chip">03 · 行动</span><h2>今日行动</h2><p>结合画像、关系目标和最近的聊天，每段关系每天给出一到两条具体可做的事。</p></div>
+  <div class="step" id="ptxt3"><span class="chip">04 · 指导</span><h2>AI 情感大师</h2><p>基于这段关系的完整上下文，帮你拆解局面、准备话术、陪你复盘。</p></div>
+  <div id="pdots"><i></i><i></i><i></i><i></i></div>
+  <div id="pdevice">
+    <div class="pbar"><i></i><i></i><i></i><span>小鹈鹕 情感大师</span></div>
+    <div id="pview">
+      <img class="pimg" id="pimg0" src="assets/shots/home.png" alt="">
+      <img class="pimg" id="pimg1" src="assets/shots/profile.png" alt="">
+      <img class="pimg" id="pimg2" src="assets/shots/home-actions.png" alt="">
+      <img class="pimg" id="pimg3" src="assets/shots/coach-session.png" alt="">
+      <div class="pring" id="pring0"></div><div class="pring" id="pring1"></div><div class="pring" id="pring2"></div><div class="pring" id="pring3"></div>
+      <div class="pmask" id="pmask"></div>
+      <div id="ptoast"><i>✓</i>已自动归档到「林夏」</div>
+    </div>
+  </div>
+</div>
+
+<div class="scene dark" id="sc-s7">
+  <div class="blob" style="left:560px;top:-420px;width:900px;height:900px;background:radial-gradient(closest-side,rgba(217,133,122,.22),rgba(217,133,122,0))"></div>
+  <div id="s7title">把决定权，还给你</div>
+  <div id="s7sub">AI 只提建议，你来决定</div>
+  <div class="s7card" id="s7c0" style="left:140px">
+    <div class="s7ic"><svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#f0a79c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="11" width="12" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></div>
+    <h3>本地存储</h3><p>聊天记录存在你自己的电脑</p><div class="s7n">本地 SQLite 存储</div>
+  </div>
+  <div class="s7card" id="s7c1" style="left:700px">
+    <div class="s7ic"><svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#f0a79c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M17.5 12v3.2M14.5 12v2.4"/></svg></div>
+    <h3>自带模型 Key</h3><p>用你自己的模型服务</p><div class="s7n">DeepSeek / OpenAI / Ollama 等</div>
+  </div>
+  <div class="s7card" id="s7c2" style="left:1260px">
+    <div class="s7ic"><svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="#f0a79c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H9.5L5.5 19v-3H4z"/><path d="M9 10.8l2.2 2.2 4-4.2"/></svg></div>
+    <h3>不会自动发送</h3><p>建议由你决定，从不替你发消息</p><div class="s7n">你确认之后才会生效</div>
+  </div>
+</div>
+
+<div class="scene dark" id="sc-s8">
+  <div class="blob" style="left:-300px;top:380px;width:1000px;height:1000px;background:radial-gradient(closest-side,rgba(143,176,238,.14),rgba(143,176,238,0))"></div>
+  <div class="dpill" id="s8pill">⚠ 概念演示 · 规划中 · 功能尚未上线</div>
+  <div class="dtitle" id="s8title">全双工语音约会助手</div>
+  <div class="dsub" id="s8sub">小鹈鹕 × 思必驰 · 领夹拾音器 + 单耳耳机（规划方案）</div>
+  <div class="panel" id="vpanelL" style="left:110px;width:900px">
+    <div class="phead"><span>实时转写 · 周六 19:30 · 林夏</span><em id="vclock">19:30</em></div>
+    <div id="vlist"><div id="vinner"></div></div>
+    <div id="vwave"></div>
+  </div>
+  <div class="panel" id="vpanelR" style="left:1050px;width:760px">
+    <div class="phead"><span>小鹈鹕实时策略</span><span class="on">● 在线</span></div>
+    <div id="vratio">
+      <div class="lab"><span>我 <b id="vratioMe">50%</b></span><span>说话占比</span><span><b id="vratioHer">50%</b> 她</span></div>
+      <div class="vbar"><div id="vbarMe"></div><div id="vbarHer"></div></div>
+    </div>
+    <div id="vmood">
+      <div class="l"><span>对方投入度</span><b id="vmoodNum">—</b></div>
+      <svg width="380" height="90" viewBox="0 0 380 90"><path id="vmoodArea" fill="rgba(238,157,146,.18)" d=""/><path id="vmoodPath" fill="none" stroke="#ee9d92" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d=""/></svg>
+    </div>
+    <div id="vtips"></div>
+  </div>
+</div>
+
+<div class="scene dark" id="sc-s9">
+  <div class="blob" style="left:900px;top:420px;width:1100px;height:1100px;background:radial-gradient(closest-side,rgba(217,133,122,.16),rgba(217,133,122,0))"></div>
+  <div class="dpill" id="s9pill">⚠ 概念演示 · 规划中 · 功能尚未上线</div>
+  <div class="dtitle" id="s9title">个人魅力评估 + AI 形象顾问</div>
+  <div class="dsub" id="s9sub">从形象、谈吐到生活，陪你一步步提升自己</div>
+  <div class="panel" id="cpanelL" style="left:110px;width:640px">
+    <div style="position:absolute;left:36px;top:28px;font-size:24px;color:rgba(255,255,255,.6);font-weight:700;letter-spacing:.06em">综合魅力指数</div>
+    <div style="position:absolute;left:36px;top:62px;white-space:nowrap"><span id="cscore">0<small>/ 100</small></span><span id="cbadge">30 天目标 82 ↑14</span></div>
+    <div class="clegend"><span><i style="background:#8fb0ee"></i>当前</span><span><i style="background:#ee9d92"></i>30 天目标</span></div>
+    <svg id="cradar" width="540" height="409" viewBox="-30 8 460 348" style="position:absolute;left:50px;top:176px"></svg>
+  </div>
+  <div class="panel" id="cpanelR" style="left:790px;width:1020px">
+    <div id="ctabs"></div>
+    <div id="cpanes"></div>
+  </div>
+</div>
+
+<div class="scene light" id="sc-s10">
+  <div class="blob lb1"></div><div class="blob lb2"></div>
+  <div id="s10lock">
+    <img id="s10logo" src="assets/logo.png" alt="">
+    <div id="s10name">小鹈鹕 情感大师</div>
+    <div id="s10tag">把感受说清楚，把关系照顾好</div>
+    <div id="s10ctawrap"><span id="s10cta">访问 <b>dashi.love</b> · 查看并下载试用</span></div>
+    <div id="s10chips"><span>微信复制即导入</span><span>关系画像与话题</span><span>今日行动</span><span>AI 情感大师</span></div>
+    <div id="s10fine">界面为演示数据，联系人昵称为化名 · 独立第三方软件，非微信官方产品<br>「概念演示」部分功能尚未上线 · 配音与配乐由 AI 生成</div>
+  </div>
+</div>
+
+<div id="ailabel">含 AI 生成内容 · 配音与配乐</div>
+<div id="sub"><span id="subText"></span></div>
+</div>
+
+<script src="timeline.js"></script>
+<script>
+(function () {
+  var TL = window.TIMELINE;
+  var SC = {};
+  TL.scenes.forEach(function (s) { SC[s.id] = s; });
+  function $(id) { return document.getElementById(id); }
+  function clamp(x, a, b) { return x < a ? a : (x > b ? b : x); }
+  function p(t, s, d) { return clamp((t - s) / d, 0, 1); }
+  function lerp(a, b, k) { return a + (b - a) * k; }
+  function outC(x) { return 1 - Math.pow(1 - x, 3); }
+  function inOut(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+  function outBack(x) { var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+  function f4(x) { return x.toFixed(4); }
+  function f2(x) { return x.toFixed(2); }
+  function rise(el, k, dist) { el.style.opacity = f4(k); el.style.transform = 'translateY(' + f2(lerp(dist, 0, k)) + 'px)'; }
+
+  /* ---------- scenes ---------- */
+  var ORDER = [
+    { id: 's1', el: 'sc-s1', a: SC.s1.start, b: SC.s1.end, first: true },
+    { id: 's2', el: 'sc-s2', a: SC.s2.start, b: SC.s2.end, ovIn: 0, ovOut: 0, light: true },
+    { id: 'prod', el: 'sc-prod', a: SC.s3.start, b: SC.s6.end, ovIn: 0, light: true },
+    { id: 's7', el: 'sc-s7', a: SC.s7.start, b: SC.s7.end },
+    { id: 's8', el: 'sc-s8', a: SC.s8.start, b: SC.s8.end },
+    { id: 's9', el: 'sc-s9', a: SC.s9.start, b: SC.s9.end },
+    { id: 's10', el: 'sc-s10', a: SC.s10.start, b: SC.s10.end, last: true, light: true }
+  ];
+  ORDER.forEach(function (s) { s.dom = $(s.el); if (s.ovIn === undefined) s.ovIn = 0.12; if (s.ovOut === undefined) s.ovOut = 0.17; });
+  function sceneAlpha(s, t) {
+    var a = s.first ? 0.45 + 0.55 * p(t, s.a, 0.4) : outC(p(t, s.a - s.ovIn, 0.5));
+    var b = s.last ? 1 : 1 - p(t, s.b - 0.5 + s.ovOut, 0.5);
+    return Math.min(a, b);
+  }
+
+  /* ---------- S1 ---------- */
+  var BUBS = ['b1', 'b2', 'b3', 'b4'].map($);
+  var BUBT = [-0.25, 0.7, 1.5, 2.3];
+  function upd1(lt) {
+    var dim = lerp(1, 0.5, p(lt, 4.1, 0.7));
+    for (var i = 0; i < 4; i++) {
+      var k = p(lt, BUBT[i], 0.55);
+      var fl = Math.sin(lt * 1.3 + i * 1.7) * 6;
+      BUBS[i].style.opacity = f4(outC(p(lt, BUBT[i], 0.3)) * dim);
+      BUBS[i].style.transform = 'translateY(' + f2(lerp(40, 0, outC(k)) + fl) + 'px) scale(' + f4(lerp(0.85, 1, outBack(k))) + ')';
+    }
+    rise($('s1eyebrow'), outC(p(lt, 1.0, 0.6)), 20);
+    rise($('s1l1'), outC(p(lt, 4.3, 0.7)), 46);
+    rise($('s1l2'), outC(p(lt, 4.7, 0.7)), 46);
+    var bar = outC(p(lt, 5.3, 0.8));
+    $('s1bar').style.width = f2(150 * bar) + 'px'; $('s1bar').style.opacity = f4(bar);
+    $('s1g1').style.transform = 'translate(' + f2(Math.sin(lt * 0.4) * 40) + 'px,' + f2(Math.cos(lt * 0.3) * 30) + 'px)';
+    $('s1g2').style.transform = 'translate(' + f2(Math.cos(lt * 0.35) * 50) + 'px,' + f2(Math.sin(lt * 0.3) * 36) + 'px)';
+  }
+
+  /* ---------- S2 ---------- */
+  function upd2(lt) {
+    var a = p(lt, 0.25, 0.7);
+    $('s2logo').style.opacity = f4(outC(p(lt, 0.25, 0.35)));
+    $('s2logo').style.transform = 'scale(' + f4(lerp(0.6, 1, outBack(a))) + ')';
+    rise($('s2name'), outC(p(lt, 0.6, 0.6)), 34);
+    rise($('s2tag'), outC(p(lt, 1.0, 0.6)), 28);
+    rise($('s2pill'), outC(p(lt, 1.4, 0.6)), 24);
+    $('s2lock').style.transform = 'scale(' + f4(lerp(1, 1.04, p(lt, 0, 5.6))) + ')';
+  }
+
+  /* ---------- product ---------- */
+  var P0 = SC.s3.start;
+  var VW = 1180, VH = 737.5;
+  var STEPS = [
+    { v0: [1440, 900, 2300], v1: [1880, 700, 1640], r: [1548, 430, 942, 146] },
+    { v0: [1500, 950, 2300], v1: [1990, 1180, 1800], r: [1190, 955, 1520, 100] },
+    { v0: [1500, 800, 2300], v1: [1720, 560, 1760], r: [915, 165, 1585, 205] },
+    { v0: [1600, 880, 2300], v1: [1960, 800, 1800], r: [1305, 780, 1445, 430] }
+  ];
+  STEPS.forEach(function (s, k) {
+    s.a = SC['s' + (k + 3)].start - P0; s.b = SC['s' + (k + 3)].end - P0;
+    s.img = $('pimg' + k); s.txt = $('ptxt' + k); s.ring = $('pring' + k);
+  });
+  var DOTS = Array.prototype.slice.call($('pdots').children);
+  function updProd(lt) {
+    for (var k = 0; k < 4; k++) {
+      var s = STEPS[k];
+      var oOut = (k === 3) ? 1 : 1 - p(lt, s.b - 0.3, 0.3);
+      var o = Math.min(p(lt, s.a, 0.45), oOut);
+      if (o <= 0.001) { s.img.style.display = 'none'; s.ring.style.display = 'none'; s.txt.style.display = 'none'; continue; }
+      var e = inOut(p(lt, s.a + 0.25, 4.6));
+      var cx = lerp(s.v0[0], s.v1[0], e), cy = lerp(s.v0[1], s.v1[1], e), vw = lerp(s.v0[2], s.v1[2], e);
+      var sc = VW / vw;
+      var tx = clamp(VW / 2 - cx * sc, VW - 2880 * sc, 0), ty = clamp(VH / 2 - cy * sc, VH - 1800 * sc, 0);
+      s.img.style.display = 'block'; s.img.style.opacity = f4(o);
+      s.img.style.transform = 'translate(' + f2(tx) + 'px,' + f2(ty) + 'px) scale(' + sc.toFixed(5) + ')';
+      if (k === 0) {
+        var mk = $('pmask');
+        mk.style.display = 'block'; mk.style.opacity = f4(o);
+        mk.style.left = f2(tx + 1574 * sc) + 'px'; mk.style.top = f2(ty + 714 * sc) + 'px';
+        mk.style.width = f2(104 * sc) + 'px'; mk.style.height = f2(56 * sc) + 'px';
+      }
+      var rk = outC(p(lt, s.a + 2.8, 0.5));
+      if (rk * oOut <= 0.001) { s.ring.style.display = 'none'; } else {
+        s.ring.style.display = 'block'; s.ring.style.opacity = f4(rk * oOut);
+        s.ring.style.left = f2(tx + s.r[0] * sc) + 'px'; s.ring.style.top = f2(ty + s.r[1] * sc) + 'px';
+        s.ring.style.width = f2(s.r[2] * sc) + 'px'; s.ring.style.height = f2(s.r[3] * sc) + 'px';
+        s.ring.style.transform = 'scale(' + f4(lerp(1.1, 1, rk)) + ')';
+      }
+      var te = outC(p(lt, s.a + 0.15, 0.6));
+      s.txt.style.display = 'block'; s.txt.style.opacity = f4(te * oOut);
+      s.txt.style.transform = 'translateY(' + f2(lerp(30, 0, te)) + 'px)';
+      var act = outC(p(lt, s.a, 0.4)) * oOut;
+      DOTS[k].style.width = f2(14 + 34 * act) + 'px';
+      DOTS[k].style.background = act > 0.5 ? 'var(--accent)' : 'var(--line)';
+    }
+    var tk = outC(p(lt, 4.0, 0.5)) * (1 - p(lt, 7.5, 0.3));
+    $('ptoast').style.opacity = f4(tk); $('ptoast').style.transform = 'translateY(' + f2(lerp(30, 0, tk)) + 'px)';
+    $('pdevice').style.transform = 'translateY(' + f2(lerp(36, 0, outC(p(lt, 0, 0.8)))) + 'px)';
+  }
+
+  /* ---------- S7 ---------- */
+  var S7C = ['s7c0', 's7c1', 's7c2'].map($);
+  function upd7(lt) {
+    rise($('s7title'), outC(p(lt, 0.2, 0.6)), 30);
+    rise($('s7sub'), outC(p(lt, 0.5, 0.6)), 24);
+    for (var i = 0; i < 3; i++) {
+      var k = p(lt, 0.9 + i * 0.7, 0.7);
+      S7C[i].style.opacity = f4(outC(p(lt, 0.9 + i * 0.7, 0.4)));
+      S7C[i].style.transform = 'translateY(' + f2(lerp(50, 0, outC(k))) + 'px) scale(' + f4(lerp(0.96, 1, outC(k))) + ')';
+    }
+  }
+
+  /* ---------- S8: voice demo ---------- */
+  var VMSG = [
+    { t: 0.9, who: 'her', clock: '19:31', text: '这家店居然有手冲，我还以为只是吃饭的地方。' },
+    { t: 2.1, who: 'me', clock: '19:31', text: '我上次路过看到吧台就记住了，你平时喝咖啡吗？' },
+    { t: 3.3, who: 'her', clock: '19:32', text: '喝！最近在上陶艺课，老师每次都给我们做一杯。', tag: '新信息：陶艺课' },
+    { t: 5.6, who: 'me', clock: '19:33', text: '陶艺！那你现在做出第一个作品了吗？' },
+    { t: 6.8, who: 'her', clock: '19:34', text: '做了一个歪掉的杯子哈哈，像不像我家猫的脸。', tag: '新信息：养猫' },
+    { t: 9.1, who: 'me', clock: '19:35', text: '哈哈真的像！它叫什么名字？' },
+    { t: 10.2, who: 'her', clock: '19:36', text: '叫「年糕」！它特别黏人。', tag: '新信息：猫叫年糕' }
+  ];
+  var VTIP = [
+    { t: 4.4, kind: 'whisper', title: '🎧 耳语提示', text: '她主动分享了「陶艺课」，追问一个具体细节：做了什么作品？' },
+    { t: 7.9, kind: 'strategy', title: '📌 已写入画像', text: '兴趣：陶艺（初学）· 宠物：一只猫' },
+    { t: 11.3, kind: 'strategy', title: '✅ 已生成日程', text: '周六下午 · 和林夏看陶瓷展（示意）' }
+  ];
+  var RATIO = [{ t: 2.1, v: 45 }, { t: 5.6, v: 42 }, { t: 9.1, v: 50 }];
+  var MOOD = [{ t: 2.1, v: 58 }, { t: 3.3, v: 66 }, { t: 5.6, v: 72 }, { t: 6.8, v: 80 }, { t: 9.1, v: 88 }, { t: 10.2, v: 92 }];
+  var vinner = $('vinner'), vwave = $('vwave'), vtips = $('vtips');
+  VMSG.forEach(function (m) {
+    var el = document.createElement('div');
+    el.className = 'vmsg ' + m.who;
+    el.innerHTML = '<div class="vmeta">' + (m.who === 'me' ? '我' : '林夏') + ' · ' + m.clock + (m.tag ? '<span class="vtag">' + m.tag + '</span>' : '') + '</div><div class="vbub"><span class="vtxt">' + m.text + '</span></div>';
+    vinner.appendChild(el); m.el = el; m.txt = el.querySelector('.vtxt');
+  });
+  VTIP.forEach(function (tp) {
+    var el = document.createElement('div');
+    el.className = 'vtip ' + tp.kind;
+    el.innerHTML = '<div class="vt">' + tp.title + '</div><p>' + tp.text + '</p>';
+    vtips.appendChild(el); tp.el = el;
+  });
+  var BARS = [];
+  for (var bi = 0; bi < 48; bi++) { var b = document.createElement('i'); vwave.appendChild(b); BARS.push(b); }
+  var AREA = 440, SLOT = 156;
+  function stepVal(arr, lt, init) {
+    var v = init;
+    for (var i = 0; i < arr.length; i++) { if (lt >= arr[i].t) v = lerp(i ? arr[i - 1].v : init, arr[i].v, outC(p(lt, arr[i].t, 0.6))); }
+    return v;
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function upd8(lt) {
+    rise($('s8pill'), outC(p(lt, 0.15, 0.5)), 20);
+    rise($('s8title'), outC(p(lt, 0.3, 0.6)), 30);
+    rise($('s8sub'), outC(p(lt, 0.5, 0.6)), 24);
+    var pl = outC(p(lt, 0.6, 0.7)), pr = outC(p(lt, 0.75, 0.7));
+    $('vpanelL').style.opacity = f4(pl); $('vpanelL').style.transform = 'translateY(' + f2(lerp(40, 0, pl)) + 'px)';
+    $('vpanelR').style.opacity = f4(pr); $('vpanelR').style.transform = 'translateY(' + f2(lerp(40, 0, pr)) + 'px)';
+    var scroll = 0, need = 0, speaking = null, amp = 0.12, last = null;
+    for (var i = 0; i < VMSG.length; i++) {
+      var m = VMSG[i];
+      if (lt < m.t) { m.el.style.opacity = 0; continue; }
+      var k = outC(p(lt, m.t, 0.4));
+      m.el.style.opacity = f4(outC(p(lt, m.t, 0.3)));
+      m.el.style.transform = 'translateY(' + f2(lerp(24, 0, k)) + 'px)';
+      m.txt.style.clipPath = 'inset(0 ' + f2((1 - p(lt, m.t, 0.9)) * 100) + '% 0 0)';
+      var nd = Math.max(0, m.top + m.h - AREA + 14);
+      scroll += (nd - need) * outC(p(lt, m.t, 0.45));
+      need = Math.max(need, nd);
+      last = m;
+      var x = (lt - m.t) / 1.15;
+      if (x >= 0 && x <= 1) { speaking = m.who; amp = 0.12 + (m.who === 'me' ? 0.62 : 0.83) * Math.sin(Math.PI * x); }
+    }
+    vinner.style.transform = 'translateY(' + f2(-scroll) + 'px)';
+    var col = speaking === 'me' ? '#8fb0ee' : (speaking === 'her' ? '#ee9d92' : 'rgba(255,255,255,.35)');
+    for (var j = 0; j < 48; j++) {
+      var h = 10 + 86 * amp * Math.abs(Math.sin(j * 0.9 + lt * 7 + Math.sin(j * 1.7 + lt * 3) * 1.5));
+      BARS[j].style.height = f2(h) + '%'; BARS[j].style.background = col;
+    }
+    var r = stepVal(RATIO, lt, 50);
+    $('vbarMe').style.width = f2(r) + '%'; $('vbarHer').style.width = f2(100 - r) + '%';
+    $('vratioMe').textContent = Math.round(r) + '%'; $('vratioHer').textContent = Math.round(100 - r) + '%';
+    var pts = [], mv = 0;
+    for (var q = 0; q < MOOD.length; q++) {
+      if (lt < MOOD[q].t) break;
+      var isLast = (q === MOOD.length - 1) || lt < MOOD[q + 1].t;
+      var val = isLast ? stepVal(MOOD, lt, 50) : MOOD[q].v;
+      mv = val;
+      pts.push([8 + q * 72.8, 82 - (val - 40) / 60 * 72]);
+    }
+    if (pts.length) {
+      var d = 'M' + pts.map(function (pt) { return f2(pt[0]) + ' ' + f2(pt[1]); }).join(' L');
+      $('vmoodPath').setAttribute('d', d);
+      $('vmoodArea').setAttribute('d', d + ' L' + f2(pts[pts.length - 1][0]) + ' 86 L8 86 Z');
+      $('vmoodNum').textContent = Math.round(mv);
+    } else { $('vmoodPath').setAttribute('d', ''); $('vmoodArea').setAttribute('d', ''); $('vmoodNum').textContent = '—'; }
+    for (var ti = 0; ti < VTIP.length; ti++) {
+      var tp = VTIP[ti], n = 0;
+      for (var tj = ti + 1; tj < VTIP.length; tj++) n += outC(p(lt, VTIP[tj].t, 0.4));
+      var o = outC(p(lt, tp.t, 0.35)) * (1 - p(n, 1.2, 0.8));
+      tp.el.style.opacity = f4(o);
+      tp.el.style.transform = 'translateY(' + f2(n * SLOT + lerp(26, 0, outC(p(lt, tp.t, 0.4)))) + 'px)';
+    }
+    $('vclock').textContent = '19:' + pad2(30 + Math.min(7, Math.floor(lt * 0.6)));
+  }
+
+  /* ---------- S9: charm demo ---------- */
+  var NS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs, parent) { var n = document.createElementNS(NS, tag); for (var kk in attrs) n.setAttribute(kk, attrs[kk]); if (parent) parent.appendChild(n); return n; }
+  var DIMS = [
+    { k: '外在形象', now: 62, goal: 78 }, { k: '穿搭风格', now: 55, goal: 80 }, { k: '体态健康', now: 58, goal: 74 },
+    { k: '谈吐表达', now: 74, goal: 86 }, { k: '情绪价值', now: 81, goal: 88 }, { k: '社交主动', now: 78, goal: 85 }
+  ];
+  var RCX = 200, RCY = 180, RR = 125;
+  function rpt(i, v) { var a = -Math.PI / 2 + i * Math.PI / 3; return [RCX + Math.cos(a) * RR * v / 100, RCY + Math.sin(a) * RR * v / 100]; }
+  var radar = $('cradar');
+  [25, 50, 75, 100].forEach(function (v) { svg('polygon', { points: DIMS.map(function (_, i) { return rpt(i, v).join(','); }).join(' '), fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 1 }, radar); });
+  DIMS.forEach(function (d, i) {
+    var e = rpt(i, 100); svg('line', { x1: RCX, y1: RCY, x2: e[0], y2: e[1], stroke: 'rgba(255,255,255,.16)' }, radar);
+    var l = rpt(i, 124);
+    svg('text', { x: l[0], y: l[1] + 6, 'text-anchor': Math.abs(l[0] - RCX) < 5 ? 'middle' : (l[0] > RCX ? 'start' : 'end'), 'font-size': 18, 'font-weight': 700, fill: 'rgba(255,255,255,.9)' }, radar).textContent = d.k;
+  });
+  var polyGoal = svg('polygon', { fill: '#ee9d92', 'fill-opacity': 0.14, stroke: '#ee9d92', 'stroke-width': 2.5, 'stroke-dasharray': '7 5', 'stroke-linejoin': 'round' }, radar);
+  var polyNow = svg('polygon', { fill: '#8fb0ee', 'fill-opacity': 0.2, stroke: '#8fb0ee', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, radar);
+  var dotsNow = DIMS.map(function (d, i) { var q = rpt(i, d.now); return svg('circle', { cx: q[0], cy: q[1], r: 5.5, fill: '#8fb0ee', stroke: '#22171a', 'stroke-width': 2 }, radar); });
+  var CT = [
+    { tab: '👔 穿搭形象', say: '衣橱里 70% 是黑灰色的宽松卫衣，舒服，但第一次见面显得没精神。', cards: [
+      { k: '个人色彩', h: '暖秋型 · 柔和中明度', p: '少用纯黑贴脸，换成深咖或藏青。', sw: ['#8a5a3c', '#c49a6c', '#e8d8c3', '#5f6b4e', '#2f3e55'] },
+      { k: '场景搭配 · 周六看展', h: '松弛但用心', p: '燕麦色针织开衫<br>白色圆领 T<br>深色直筒裤' },
+      { k: '最快见效', h: '两个小改变', p: '① 换一双干净的白色板鞋<br>② 选一款木质调淡香' } ] },
+    { tab: '💪 健身计划', say: '日均 4,100 步，久坐偏长。先用 4 周把体态和精气神练出来。', cards: [
+      { k: '第 1 周 · 体态唤醒', h: '每周 4 练', p: '上背 + 核心 · 下肢 + 臀<br>全身循环 · 快走 8,000 步' },
+      { k: '体态', h: '每天 2 次靠墙站', p: '每次 3 分钟，改善含胸。' },
+      { k: '联动', h: '运动打卡成为话题', p: '她也在练普拉提，可以作为下次聊天的切入点。' } ] },
+    { tab: '🗣 谈吐表达', say: '你很会接话，但提问太少、陈述太多。对方说出情绪时，别急着给建议。', cards: [
+      { k: '来自真实对话 · 改写示范', h: '她：今天加班到九点，好累啊', p: '<s>早点睡吧，多喝热水</s><br><ins>九点才下班也太辛苦了，今天是遇到什么难搞的事了吗？</ins>' },
+      { k: '表达指标', h: '提问占比 18% → 35%', p: '共情回应率 32% → 60%<br>平均回复字数 41 → 25 字' },
+      { k: '微练习', h: '每周 3 个', p: '每天在真实聊天里多问一个开放式问题。' } ] },
+    { tab: '✨ 自我展示', say: '别人对你的第一印象，常来自头像、朋友圈和签名。', cards: [
+      { k: '头像', h: '换成自然光半身照', p: '微笑、看镜头、背景干净。' },
+      { k: '朋友圈', h: '每周 2 条「生活切片」', p: '运动、做饭、看展，配一句自己的感受。' },
+      { k: '自我介绍', h: '30 秒版本', p: '「做产品的，最近在学做咖啡，周末喜欢逛小众展。」' } ] }
+  ];
+  var TABT = [0.4, 3.0, 5.6, 8.2];
+  var ctabs = $('ctabs'), cpanes = $('cpanes'), TABELS = [], PANES = [];
+  CT.forEach(function (c) {
+    var tb = document.createElement('div'); tb.className = 'ctab'; tb.textContent = c.tab; ctabs.appendChild(tb); TABELS.push(tb);
+    var pn = document.createElement('div'); pn.className = 'cpane';
+    pn.innerHTML = '<div class="csay"><img src="assets/logo.png" alt=""><p>' + c.say + '</p></div><div class="crow">' +
+      c.cards.map(function (cd) {
+        return '<div class="cmini"><div class="k">' + cd.k + '</div><h6>' + cd.h + '</h6><p>' + cd.p + '</p>' +
+          (cd.sw ? '<div class="sw">' + cd.sw.map(function (x) { return '<i style="background:' + x + '"></i>'; }).join('') + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    cpanes.appendChild(pn); PANES.push(pn);
+  });
+  function upd9(lt) {
+    rise($('s9pill'), outC(p(lt, 0.15, 0.5)), 20);
+    rise($('s9title'), outC(p(lt, 0.3, 0.6)), 30);
+    rise($('s9sub'), outC(p(lt, 0.5, 0.6)), 24);
+    var pl = outC(p(lt, 0.6, 0.7)), pr = outC(p(lt, 0.75, 0.7));
+    $('cpanelL').style.opacity = f4(pl); $('cpanelL').style.transform = 'translateY(' + f2(lerp(40, 0, pl)) + 'px)';
+    $('cpanelR').style.opacity = f4(pr); $('cpanelR').style.transform = 'translateY(' + f2(lerp(40, 0, pr)) + 'px)';
+    $('cscore').firstChild.nodeValue = String(Math.round(68 * outC(p(lt, 0.5, 1.3))));
+    $('cbadge').style.opacity = f4(outC(p(lt, 2.0, 0.5)));
+    var kn = outC(p(lt, 0.6, 1.2)), kg = outC(p(lt, 2.0, 1.2));
+    polyNow.setAttribute('points', DIMS.map(function (d, i) { return rpt(i, d.now * kn).join(','); }).join(' '));
+    polyGoal.setAttribute('points', DIMS.map(function (d, i) { return rpt(i, d.goal * kg).join(','); }).join(' '));
+    polyGoal.style.opacity = f4(kg > 0 ? 1 : 0);
+    dotsNow.forEach(function (c) { c.setAttribute('opacity', kn > 0.97 ? 1 : 0); });
+    for (var i = 0; i < 4; i++) {
+      var on = outC(p(lt, TABT[i], 0.35)) * (i === 3 ? 1 : 1 - p(lt, TABT[i + 1] - 0.05, 0.3));
+      TABELS[i].style.background = 'rgba(217,133,122,' + f4(0.06 + 0.94 * on) + ')';
+      TABELS[i].style.color = on > 0.5 ? '#fff' : 'rgba(255,255,255,.62)';
+      PANES[i].style.opacity = f4(on);
+      PANES[i].style.transform = 'translateY(' + f2(lerp(18, 0, on)) + 'px)';
+    }
+  }
+
+  /* ---------- S10 ---------- */
+  var CHIPS = Array.prototype.slice.call($('s10chips').children);
+  function upd10(lt) {
+    $('s10logo').style.opacity = f4(outC(p(lt, 0.3, 0.35)));
+    $('s10logo').style.transform = 'scale(' + f4(lerp(0.6, 1, outBack(p(lt, 0.3, 0.7)))) + ')';
+    rise($('s10name'), outC(p(lt, 0.55, 0.6)), 32);
+    rise($('s10tag'), outC(p(lt, 0.9, 0.6)), 26);
+    var ck = p(lt, 1.7, 0.7), pulse = lt > 2.6 ? 0.022 * Math.sin(Math.PI * ((lt - 2.6) % 2.2) / 2.2) : 0;
+    $('s10cta').style.opacity = f4(outC(p(lt, 1.7, 0.35)));
+    $('s10cta').style.transform = 'scale(' + f4(lerp(0.8, 1, outBack(ck)) + pulse) + ')';
+    for (var i = 0; i < CHIPS.length; i++) rise(CHIPS[i], outC(p(lt, 3.4 + i * 0.14, 0.5)), 18);
+    $('s10fine').style.opacity = f4(outC(p(lt, 4.2, 0.6)));
+    $('s10lock').style.transform = 'scale(' + f4(lerp(1, 1.035, p(lt, 0, 11.2))) + ')';
+  }
+
+  /* ---------- subtitles / label ---------- */
+  var sub = $('sub'), subText = $('subText'), ailabel = $('ailabel');
+  function updSub(t) {
+    var cur = null;
+    for (var i = 0; i < TL.vo.length; i++) { var v = TL.vo[i]; if (t >= v.subIn && t <= v.subOut) { cur = v; break; } }
+    if (!cur) { sub.style.opacity = 0; return; }
+    if (subText.textContent !== cur.text) subText.textContent = cur.text;
+    sub.style.opacity = f4(Math.min(p(t, cur.subIn, 0.15), 1 - p(t, cur.subOut - 0.15, 0.15)));
+  }
+
+  var UPD = { s1: upd1, s2: upd2, prod: updProd, s7: upd7, s8: upd8, s9: upd9, s10: upd10 };
+  var lightbase = $('lightbase');
+  function render(t) {
+    var lb = 0;
+    for (var i = 0; i < ORDER.length; i++) {
+      var s = ORDER[i], a = sceneAlpha(s, t);
+      if (a <= 0.001) { s.dom.style.display = 'none'; continue; }
+      s.dom.style.display = 'block'; s.dom.style.opacity = f4(a);
+      var tin = p(t, s.a, 0.6);
+      s.dom.style.transform = 'translateY(' + f2(lerp(14, 0, outC(tin))) + 'px) scale(' + f4(lerp(1.012, 1, outC(tin))) + ')';
+      UPD[s.id](t - s.a);
+    }
+    if (t <= SC.s6.end + 0.3) {
+      lb = Math.min(outC(p(t, SC.s2.start - 0.12, 0.5)), 1 - p(t, SC.s6.end - 0.33, 0.5));
+    } else {
+      lb = outC(p(t, SC.s10.start - 0.12, 0.5));
+    }
+    if (lb > 0.001) { lightbase.style.display = 'block'; lightbase.style.opacity = f4(lb); } else { lightbase.style.display = 'none'; }
+    updSub(t);
+    ailabel.style.opacity = f4((1 - p(t, 3.8, 0.5)) * 0.9);
+  }
+  window.__seek = function (t) { render(t); return true; };
+
+  function measure() {
+    var y = 0;
+    VMSG.forEach(function (m) { m.h = m.el.offsetHeight; m.top = y; m.el.style.top = y + 'px'; y += m.h + 4; });
+  }
+  window.__ready = Promise.all([
+    document.fonts.load('900 40px "Noto Sans SC"', '小鹈鹕情感大师'),
+    document.fonts.load('500 40px "Noto Sans SC"', '把感受说清楚'),
+    document.fonts.load('700 40px "Inter"', 'AI 01')
+  ]).then(function () { return document.fonts.ready; }).then(function () {
+    return Promise.all(Array.prototype.map.call(document.images, function (im) { return im.decode ? im.decode().catch(function () {}) : Promise.resolve(); }));
+  }).then(function () {
+    ORDER.forEach(function (s) { s.dom.style.display = 'block'; });
+    measure();
+    render(0);
+    return true;
+  });
+
+  var mt = /[?&]t=([\d.]+)/.exec(location.search);
+  if (location.hash === '#play') {
+    var t0 = performance.now();
+    (function loop() { render(((performance.now() - t0) / 1000) % TL.duration); requestAnimationFrame(loop); })();
+  } else if (mt) { window.__ready.then(function () { render(parseFloat(mt[1])); }); }
+})();
+</script>
+</body>
+</html>

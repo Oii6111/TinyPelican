@@ -43,6 +43,20 @@ function latestTextMessage(contactDoc) {
   return null;
 }
 
+// 身份覆盖率：isOwner 是布尔值的才是「确定是谁发的」。
+// 一条都不确定时继续生成，等于让模型猜视角——这正是建议写错人的来源。
+function identityCoverage(history) {
+  const rows = Array.isArray(history) ? history : [];
+  let known = 0;
+  const names = new Set();
+  for (const row of rows) {
+    if (row && typeof row.isOwner === 'boolean') { known++; continue; }
+    const name = String((row && (row.name || row.sender)) || '').trim();
+    if (name) names.add(name);
+  }
+  return { total: rows.length, known, unknown: rows.length - known, names: [...names] };
+}
+
 // 模型输出 -> 方案列表：[{ tone, messages: ['第一条', '第二条'] }]
 // 兼容旧的单条格式 { tone, text }（视为只有一条消息的方案）。
 function normalizePlans(rawArray, { planCount = 3, maxMessagesPerPlan = 3, maxChars = 120, direction = '', sources = [], gaps = [] } = {}) {
@@ -161,7 +175,8 @@ async function generateReplySuggestions({
   rotate = false,
   newTopic = false,
   direction = '',
-  deep = false
+  deep = false,
+  latestBatch = null
 } = {}) {
   const cfg = config || loadConfig();
   const capture = (cfg.capture) || {};
@@ -261,6 +276,40 @@ async function generateReplySuggestions({
     ctx.remark = latestContext.remark;
     ctx.profileSkipped = latestContext.profileSkipped;
   }
+
+  // 本次复制批次里的最新一条：如果它比库里新（归档还在路上或解析被跳过），
+  // 就按复制内容生成，别对着旧消息给建议。
+  if (latestBatch && latestBatch.ts && latestBatch.text) {
+    const current = ctx.latestMessage || {};
+    if (!current.timestamp || String(latestBatch.ts) > String(current.timestamp)) {
+      const isSelf = typeof latestBatch.isSelf === 'boolean' ? latestBatch.isSelf : null;
+      const exists = (ctx.history || []).some((m) => m.ts === latestBatch.ts && m.content === latestBatch.text);
+      if (!exists) {
+        ctx.history = [...(ctx.history || []), normalizeMessage({ name: latestBatch.speaker, ts: latestBatch.ts, type: 'text', content: latestBatch.text, isOwner: isSelf })];
+      }
+      ctx.latestMessage = {
+        text: String(latestBatch.text),
+        speaker: String(latestBatch.speaker || ''),
+        isSelf,
+        timestamp: String(latestBatch.ts)
+      };
+      ctx.sourceFingerprint = [ctx.contact, latestBatch.speaker || '', latestBatch.ts, 'text', latestBatch.text].join('|');
+      log('info', 'reply', `本批最新消息比库里新，按复制内容生成：${ctx.contact}`);
+    }
+  }
+
+  // 身份一条都判不出来时不要硬生成：模型只能猜「谁说的」，写错视角比不写更糟。
+  // 换一批/按描述重写沿用上一批上下文（当时已经判过），不再重复拦截。
+  const coverage = identityCoverage(ctx.history);
+  if (!rewrite && coverage.total > 0 && coverage.known === 0) {
+    store.invalidate();
+    log('warn', 'reply', `身份无法判定，已拦截建议：${ctx.contact}（发送者：${coverage.names.join('、') || '未知'}）`);
+    return { ok: false, error: '无法区分聊天里哪条是你发的：请在「设置 → 记忆输入 → 微信聊天记录」填写你自己的微信昵称，再复制一次聊天。' };
+  }
+  ctx.identityUnknown = coverage.unknown;
+  ctx.identityNames = coverage.names;
+  ctx.now = Date.now();
+
   ctx.userPersona = deep ? String(cfg.userPersona || '') : '';
   ctx.chatSummary = deep ? (latestContext?.chatSummary || {}) : {};
   ctx.summaryStatus = deep ? (memory.getStatus(ctx.contact)?.jobs.find((job) => job.kind === 'summary')?.status || 'missing') : '';
@@ -302,19 +351,28 @@ async function generateReplySuggestions({
       if (store.isLatestGeneration(token) && store.getPending()) store.getPending().stage = 'generating';
     }
     if (!store.isLatestGeneration(token)) return { ok: false, error: '建议已被更新的聊天覆盖' };
-    const r = await runTask('reply_suggestions', {
-      ...ctx,
-      userHint,
-      planCount,
-      maxMessagesPerPlan,
-      maxMessageChars
-    }, {
-      config: cfg,
-      timeoutMs: lim.timeoutMs,
-      // thinking: false = 关掉模型思考（快速模式默认）；深度思考模式才打开
-      thinking: !!deep,
-      model: resolveProvider(cfg).model
-    });
+    const taskCtx = { ...ctx, userHint, planCount, maxMessagesPerPlan, maxMessageChars };
+    let r = null;
+    // 深度思考走每个联系人自己的 DSH 会话：首轮注入规则，之后只追加新聊天。
+    // 既有长期上下文、又能吃到前缀缓存；会话不可用时回退直连，不让用户空等。
+    if (deep && cfg.agent && rs.agentSession !== false) {
+      try {
+        r = await require('../agent/suggest-session').generate({ ctx: taskCtx, config: cfg, timeoutMs: lim.timeoutMs });
+      } catch (e) {
+        log('warn', 'reply', '深度会话异常，回退直连：' + String((e && e.message) || e));
+        r = null;
+      }
+      if (!r || !r.ok) log('warn', 'reply', '深度会话不可用，回退直连：' + String((r && r.error) || '未知错误'));
+    }
+    if (!r || !r.ok) {
+      r = await runTask('reply_suggestions', taskCtx, {
+        config: cfg,
+        timeoutMs: lim.timeoutMs,
+        // thinking: false = 关掉模型思考（快速模式默认）；深度思考模式才打开
+        thinking: !!deep,
+        model: resolveProvider(cfg).model
+      });
+    }
 
     if (!store.isLatestGeneration(token)) return { ok: false, error: '建议已被更新的聊天覆盖' };
     if (!r.ok) {
@@ -448,5 +506,6 @@ module.exports = {
   normalizeMessage,
   normalizePlans,
   canSuggest,
-  historicalContext
+  historicalContext,
+  identityCoverage
 };

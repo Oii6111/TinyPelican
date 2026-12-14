@@ -16,11 +16,11 @@ const { TEMPLATE, profileGaps, mergeProfile } = require('../core/memory/profile-
 const config = { selfNicknames: ['我'], profileAutoUpdate: { enabled: false }, engine: { smallModel: 'small-test' } };
 const complete = async () => ({ ok: true, text: JSON.stringify({ summary: '对方分享了周末计划，我回应下次一起出游。', topics: ['周末安排', '后续邀约'] }) });
 const message = (content, ts = new Date().toISOString(), name = '联系人') => ({ name, ts, type: 'text', content });
-async function drain(jobId, completion = complete) {
+async function drain(jobId, completion = complete, activeConfig = config) {
   for (let round = 0; round < 100; round++) {
     const job = chat.db.prepare('SELECT * FROM memory_job WHERE id=?').get(jobId);
     if (!job || job.status === 'idle') return;
-    assert.equal(await memory.processOnce({ config, complete: completion, jobId }), true, chat.db.prepare('SELECT error FROM memory_job WHERE id=?').get(jobId)?.error);
+    assert.equal(await memory.processOnce({ config: activeConfig, complete: completion, jobId }), true, chat.db.prepare('SELECT error FROM memory_job WHERE id=?').get(jobId)?.error);
   }
   assert.fail('任务没有完成');
 }
@@ -215,8 +215,10 @@ test('画像输入只接受联系人明确身份，支持备注、平台标识�
   const id = memory.requestJob('身份备注', 'profile').jobId;
   let calls = 0;
   assert.equal(await memory.processOnce({ config: { ...config, selfNicknames: ['本人'] }, jobId: id, complete: async (messages) => {
-    calls++;
     const prompt = messages.map((entry) => entry.content).join('\n');
+    // 画像跑完后还有一次「行动地图」调用，这里只关心分片那次
+    if (prompt.includes('多批聊天累积而成')) return { ok: true, text: JSON.stringify({ assessment: { diagnosis: '整份画像的判断', relationshipStage: '暧昧期' } }) };
+    calls++;
     assert.ok(prompt.includes('身份昵称') && prompt.includes('身份备注'));
     assert.ok(!prompt.includes('我开发 AI 产品'));
     assert.ok(!prompt.includes('我经常去酒吧'));
@@ -270,6 +272,192 @@ test('画像仅保存简短结论，冗长值和聊天依据被过滤，审核�
   assert.equal(chat.getMember('结论画像').profile.基础身份['职业/学业'], '学生/医学方向/实习中');
   assert.equal((await confirmIntent(intent.id)).status, 409);
   assert.deepEqual(chat.getMember('结论画像').profile.基础身份, { 所在城市: '手动记录上海', '职业/学业': '学生/医学方向/实习中', 生日: '09-14' });
+});
+
+test('后一批只有几条消息时，低样本结论盖不掉之前读到的实质结论', async () => {
+  chat.ingestMessages('累积画像', [message('我们今晚聊得挺好'), message('下次一起看电影吧', undefined, '累积画像')]);
+  const first = memory.requestJob('累积画像', 'profile').jobId;
+  await drain(first, async (messages) => {
+    const seq = Number(messages[1].content.match(/\[(\d+)\] /)[1]);
+    return { ok: true, text: JSON.stringify({ candidates: [
+      { section: '关系动力学与权力格局', field: '关系阶段', value: '暧昧期', messageIds: [seq], confidence: 0.6 },
+      { section: '关系动力学与权力格局', field: '投入对称性', value: '双方轮流开启话题，投入基本对等', messageIds: [seq], confidence: 0.6 },
+      { section: '关系动力学与权力格局', field: '主动发起比例', value: '双方接近对半，用户略多', messageIds: [seq], confidence: 0.6 },
+      { section: '依恋与防御线索', field: '依恋维度', value: '线索：被拒后仍表达想念', messageIds: [seq], confidence: 0.5 }
+    ] }) };
+  });
+  assert.equal(chat.getMember('累积画像').profile['关系动力学与权力格局']['关系阶段'], '暧昧期');
+
+  // 后来只多了一条消息：这一批很小，模型会把长线字段写成「样本不足」「样本过小」
+  chat.ingestMessages('累积画像', [message('嗯嗯', undefined, '累积画像')]);
+  const second = memory.requestJob('累积画像', 'profile').jobId;
+  await drain(second, async (messages) => {
+    const prompt = messages.map((entry) => entry.content).join('\n');
+    // 只告诉它「这些字段已经填过了」，不把旧值喂回去（否则等于拿自己的结论当证据）
+    assert.ok(prompt.includes('关系阶段'), '应当提示这个字段已有结论');
+    assert.ok(!prompt.includes('被拒后仍表达想念'), '旧值不该回灌给模型');
+    const seq = Number(messages[1].content.match(/\[(\d+)\] /)[1]);
+    return { ok: true, text: JSON.stringify({ candidates: [
+      { section: '关系动力学与权力格局', field: '关系阶段', value: '样本不足（仅1次会话6条消息）', messageIds: [seq], confidence: 0.3 },
+      { section: '关系动力学与权力格局', field: '投入对称性', value: '消息5:1、字符71:6，明显不对称但样本过小', messageIds: [seq], confidence: 0.3 },
+      { section: '关系动力学与权力格局', field: '主动发起比例', value: '联系人发起1次，用户0次（样本仅1次）', messageIds: [seq], confidence: 0.3 },
+      { section: '依恋与防御线索', field: '依恋维度', value: '样本不足', messageIds: [seq], confidence: 0.2 }
+    ] }) };
+  });
+
+  const profile = chat.getMember('累积画像').profile;
+  assert.equal(profile['关系动力学与权力格局']['关系阶段'], '暧昧期', '更小的分片不能把结论降级成样本不足');
+  assert.equal(profile['关系动力学与权力格局']['投入对称性'], '双方轮流开启话题，投入基本对等', '带「样本过小」的局部数字也不能顶掉已有结论');
+  assert.equal(profile['关系动力学与权力格局']['主动发起比例'], '双方接近对半，用户略多', '只覆盖了一批消息的比例不能顶掉全量结论');
+  assert.equal(profile['依恋与防御线索']['依恋维度'], '线索：被拒后仍表达想念');
+});
+
+test('模型在 JSON 后面多说几句也能落库，不把整批任务判失败', async () => {
+  chat.ingestMessages('尾部说明', [message('我最近在学吉他', undefined, '尾部说明')]);
+  const id = memory.requestJob('尾部说明', 'profile').jobId;
+  await drain(id, async (messages) => {
+    const seq = Number(messages[1].content.match(/\[(\d+)\] /)[1]);
+    const json = JSON.stringify({ candidates: [{ section: '行为意向', field: '乐器', value: '正在学吉他', messageIds: [seq], confidence: 0.8 }] });
+    // 真实出现过的形状：JSON 后面跟一段解释
+    return { ok: true, text: `${json}\n\n补充说明：以上结论基于单条消息，仅供参考。` };
+  });
+  const status = memory.getStatus('尾部说明').jobs.find((job) => job.kind === 'profile');
+  assert.equal(status.status, 'idle', '不该因为尾部文字把任务打成失败');
+  assert.equal(chat.getMember('尾部说明').profile.行为意向.乐器, '正在学吉他');
+});
+
+test('画像分片并行调用模型，并按消息先后合并结论', async () => {
+  const rows = [];
+  for (let index = 0; index < 600; index++) {
+    rows.push(message(`第${index}条：今天聊了很多关于实习和考试的事，也说到周末想一起去看电影。`, undefined, '并行画像'));
+  }
+  chat.ingestMessages('并行画像', rows);
+  const id = memory.requestJob('并行画像', 'profile').jobId;
+  const parallelConfig = { ...config, memory: { profileConcurrency: 3 } };
+  let inFlight = 0;
+  let peak = 0;
+  const firstSeqs = [];
+  await drain(id, async (messages) => {
+    const full = messages.map((entry) => String(entry?.content || '')).join('\n');
+    if (full.includes('多批聊天累积而成')) return { ok: true, text: JSON.stringify({ assessment: { diagnosis: '整体判断', relationshipStage: '暧昧期' } }) };
+    const transcript = String(messages[1]?.content || '');
+    const seqs = [...transcript.matchAll(/\[(\d+)\] /g)].map((match) => Number(match[1]));
+    const first = Math.min(...seqs);
+    firstSeqs.push(first);
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return { ok: true, text: JSON.stringify({ candidates: [
+      { section: '关系动力学与权力格局', field: '关系阶段', value: `第${first}条起`, messageIds: [seqs[0]], confidence: 0.6 }
+    ] }) };
+  }, parallelConfig);
+  assert.ok(peak >= 2, `画像分片应当并发调用模型（实际峰值 ${peak}）`);
+  const profile = chat.getMember('并行画像').profile;
+  const lastSeq = Math.max(...firstSeqs);
+  assert.equal(profile['关系动力学与权力格局']['关系阶段'], `第${lastSeq}条起`, '最后一片的结论应当胜出');
+});
+
+test('并行分片里有一片失败：跑成的照常出队，失败的那片留着重试', async () => {
+  const rows = [];
+  for (let index = 0; index < 600; index++) {
+    rows.push(message(`第${index}条：今天聊了很多关于实习和考试的事，也说到周末想一起去看电影。`, undefined, '并行失败'));
+  }
+  chat.ingestMessages('并行失败', rows);
+  const id = memory.requestJob('并行失败', 'profile').jobId;
+  const parallelConfig = { ...config, memory: { profileConcurrency: 3 } };
+  let calls = 0;
+  await memory.processOnce({ config: parallelConfig, jobId: id, complete: async (messages) => {
+    if (String(messages[0]?.content || '').includes('多批聊天累积而成')) return { ok: true, text: JSON.stringify({ assessment: {} }) };
+    calls += 1;
+    if (calls === 2) return { ok: false, error: '这一片模型报错了' };
+    return { ok: true, text: JSON.stringify({ candidates: [] }) };
+  } });
+  const job = memory.getStatus('并行失败').jobs.find((item) => item.kind === 'profile');
+  assert.equal(calls, 3, '应当并行跑三片');
+  assert.equal(job.status, 'pending');
+  assert.equal(job.attempts, 1, '失败要记一次，下一轮只重做剩下的');
+  assert.ok(job.remaining > 0 && job.remaining < 600, `失败的那片消息应当留在队列里（剩 ${job.remaining}）`);
+});
+
+test('模型把结果包了一层也能认出来，不会当成「没有候选」', async () => {
+  chat.ingestMessages('包裹结果', [message('我最近在看演出', undefined, '包裹结果')]);
+  const id = memory.requestJob('包裹结果', 'profile').jobId;
+  await drain(id, async (messages) => {
+    const seq = Number(messages[1].content.match(/\[(\d+)\] /)[1]);
+    return { ok: true, text: JSON.stringify({ result: { candidates: [{ section: '行为意向', field: '爱好', value: '常看演出', messageIds: [seq], confidence: 0.7 }] } }) };
+  });
+  assert.equal(chat.getMember('包裹结果').profile.行为意向.爱好, '常看演出');
+});
+
+test('模型输出被截断时只处理这一片的一半，剩下的下一轮再来', async () => {
+  const rows = [];
+  for (let index = 0; index < 20; index++) rows.push(message(`第${index}条：随便说点日常`, undefined, '截断画像'));
+  chat.ingestMessages('截断画像', rows);
+  const id = memory.requestJob('截断画像', 'profile').jobId;
+  let calls = 0;
+  const sizes = [];
+  await memory.processOnce({ config, jobId: id, complete: async (messages) => {
+    calls += 1;
+    sizes.push([...String(messages[1].content).matchAll(/\[(\d+)\] /g)].length);
+    if (calls === 1) return { ok: true, text: '{"candidates":[', raw: { choices: [{ finish_reason: 'length' }] } };
+    return { ok: true, text: JSON.stringify({ candidates: [] }), raw: { choices: [{ finish_reason: 'stop' }] } };
+  } });
+  assert.equal(calls, 2, '截断后应当用一半消息再试一次');
+  assert.ok(sizes[1] < sizes[0], `第二次只该带一半消息（${sizes.join(' → ')}）`);
+  const job = memory.getStatus('截断画像').jobs.find((item) => item.kind === 'profile');
+  assert.ok(job.remaining > 0, '没处理的那一半应当留在队列里');
+  assert.equal(job.attempts, 0, '截断不算失败');
+});
+
+test('行动地图基于整份画像重新生成，不再跟着最后一个小分片走', async () => {
+  const rows = [];
+  for (let index = 0; index < 600; index++) rows.push(message(`第${index}条：今天聊了很多工作和考试的事。`, undefined, '行动地图'));
+  chat.ingestMessages('行动地图', rows);
+  const id = memory.requestJob('行动地图', 'profile').jobId;
+  const parallelConfig = { ...config, memory: { profileConcurrency: 3 } };
+  let actionMapCalls = 0;
+  await drain(id, async (messages) => {
+    const prompt = messages.map((entry) => entry.content).join('\n');
+    if (prompt.includes('多批聊天累积而成')) {
+      actionMapCalls += 1;
+      // 行动地图的输入应当是整份画像，而不是某一片的几条消息
+      assert.ok(!prompt.includes('仅 6 条消息'));
+      return { ok: true, text: JSON.stringify({ assessment: {
+        diagnosis: '整份画像：暧昧期，联系人持续主动', uncertainty: '', redLight: [], greenLight: ['持续主动'],
+        scripts: ['这周我来定时间'], roadmap: '两周内把一次见面落地', relationshipStage: '暧昧期', relationshipStatus: '主动推进中'
+      } }) };
+    }
+    const seq = Number(String(messages[1].content).match(/\[(\d+)\] /)[1]);
+    return { ok: true, text: JSON.stringify({
+      // 每个分片都会顺手给一个「本批」口径的评估——它不该成为最终的行动地图
+      candidates: [{ section: '关系动力学与权力格局', field: '关系阶段', value: '暧昧期', messageIds: [seq], confidence: 0.6 }],
+      assessment: { diagnosis: '本批仅 6 条消息，样本不足', relationshipStage: '样本不足' }
+    }) };
+  }, parallelConfig);
+  assert.equal(actionMapCalls, 1, '整份画像跑完后应当单独生成一次行动地图');
+  const analysis = chat.getMember('行动地图').profileMeta.relationshipAnalysis;
+  assert.equal(analysis.diagnosis, '整份画像：暧昧期，联系人持续主动');
+  assert.equal(analysis.relationshipStage, '暧昧期');
+});
+
+test('外层 JSON 写坏了也能救回里面的候选，不整批作废', async () => {
+  chat.ingestMessages('坏JSON', [message('我在学吉他', undefined, '坏JSON'), message('周末去爬山', undefined, '坏JSON')]);
+  const id = memory.requestJob('坏JSON', 'profile').jobId;
+  await drain(id, async (messages) => {
+    const full = messages.map((entry) => String(entry?.content || '')).join('\n');
+    if (full.includes('多批聊天累积而成')) return { ok: true, text: JSON.stringify({ assessment: {} }) };
+    const seqs = [...String(messages[1].content).matchAll(/\[(\d+)\] /g)].map((match) => Number(match[1]));
+    // 外层少一个右括号（模型写到一半断了），但每条候选本身是完整的
+    const first = `{"section":"行为意向","field":"爱好","value":"学吉他","messageIds":[${seqs[0]}],"groupIds":[],"confidence":0.8,"evidenceSummary":""}`;
+    const second = `{"section":"行为意向","field":"周末","value":"爬山","messageIds":[${seqs[1]}],"groupIds":[],"confidence":0.8,"evidenceSummary":""}`;
+    return { ok: true, text: `{"candidates":[${first},${second}` };
+  });
+  const profile = chat.getMember('坏JSON').profile;
+  assert.equal(profile.行为意向.爱好, '学吉他', '外层坏了也要把能用的候选救回来');
+  assert.equal(profile.行为意向.周末, '爬山');
+  const job = memory.getStatus('坏JSON').jobs.find((item) => item.kind === 'profile');
+  assert.equal(job.attempts, 0, '救回来了就不该记失败');
 });
 
 test('已排队画像自动载入且不确认其他意图，重复投递不覆盖后续手工编辑', () => {

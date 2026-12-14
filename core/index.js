@@ -22,6 +22,7 @@ const { WeChatChannel } = require('./channels/weixin/channel');
 const { publicAttachment } = require('./channels/weixin/media');
 const { prepareReply, deliverReply } = require('./channels/weixin/delivery');
 const { ingestMessages, ingestCapturedBatch } = require('./ingest/pipeline');
+const { speakerResolver } = require('./lib/speaker');
 const { answerWechatMessage } = require('./agent/wechat-reply');
 const { formatAttachmentContext, WEIXIN_MEDIA_INSTRUCTIONS } = require('./agent/dsh-reply');
 const { historyEventList } = require('./agent/event-utils');
@@ -269,6 +270,18 @@ async function main() {
         : { kind: 'unknown', name: '', displayName: '', members: [] });
       const isGroup = subject.kind === 'group';
       const hadContact = isGroup || !subject.name ? true : !!chatDb.getMember(subject.name);
+      // 本批复制里的最新一条文本消息：归档可能还在路上，先用它当锚点，
+      // 保证建议回的是「这次复制到的最后一句」，而不是库里的旧消息。
+      const lastText = [...(msgs || [])].reverse().find((m) => m && m.type === 'text' && String(m.content || '').trim());
+      const batchOwner = lastText
+        ? speakerResolver(Array.isArray(cfg.selfNicknames) ? cfg.selfNicknames : [], [subject.name, subject.remark])({ sender: lastText.name })
+        : null;
+      const latestBatch = lastText ? {
+        text: String(lastText.content),
+        speaker: String(lastText.name || ''),
+        ts: String(lastText.ts || ''),
+        isSelf: typeof batchOwner === 'boolean' ? batchOwner : null
+      } : null;
       // 带附件时要先落盘、生成描述（异步），所以整条链路走 Promise；
       // 附件描述只在首次导入生成，之后 agent 回读直接读库里的文字。
       const archiving = (!repeat && media)
@@ -306,7 +319,7 @@ async function main() {
       }).catch((e) => log('error', 'capture', '归档失败：' + String((e && e.message) || e)))
         .finally(() => {
           // 回复建议：先归档再生成，失败不影响归档。群聊没有单一对象，不生成回复建议。
-          generateReplySuggestions({ contact: isGroup ? '' : subject.name, targetWindow, config: cfg })
+          generateReplySuggestions({ contact: isGroup ? '' : subject.name, targetWindow, config: cfg, latestBatch })
             .catch((e) => log('warn', 'reply', '回复建议生成失败：' + String((e && e.message) || e)));
         });
     }

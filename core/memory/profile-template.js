@@ -142,4 +142,12 @@ function isProfileSection(section) {
   return TEMPLATE.some(group => group.section === section) || COMPATIBLE_SECTIONS.has(section);
 }
 
-module.exports = { TEMPLATE, profileGaps, mergeProfile, hasProfileValue, isProfileSection };
+// 低样本说明不是知识：它只说明「这一批没看到」，不说明「不知道」。
+// 画像是一批批攒的，后一批往往只有几条消息；允许它覆盖，就会看到
+// 「读了 1000 条消息，条目还写着样本不足」。所以这类值只能填空字段，不能盖掉实质结论。
+const LOW_SAMPLE_VALUE = /样本不足|样本过小|样本有限|样本较少|样本过少|样本仅|资料不足|证据不足|依据不足|数据不足|信息不足|不足以判断|无法判断|各\d+样本|仅\d+次会话|单次会话|仅\d+条消息|待补充/;
+function isLowSampleProfileValue(value) {
+  return LOW_SAMPLE_VALUE.test(String(value || '').trim());
+}
+
+module.exports = { TEMPLATE, profileGaps, mergeProfile, hasProfileValue, isProfileSection, isLowSampleProfileValue };

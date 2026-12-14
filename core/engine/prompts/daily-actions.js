@@ -1,5 +1,6 @@
 'use strict';
 
+const { parseJsonObject } = require('../extract');
 const ACTION_KINDS = new Set(['reply', 'topic', 'invite', 'care', 'repair', 'pause']);
 
 const STRATEGY_RULES = [
@@ -52,9 +53,9 @@ function validText(value, maximum) {
 
 function parseDailyActions(text, context = {}) {
   const invalid = detail => ({ ok: false, error: `行动建议格式无效：${detail}，请重试。` });
-  let payload;
-  try { payload = JSON.parse(String(text || '').trim()); }
-  catch { return invalid('模型未返回有效 JSON'); }
+  // 模型有时会在 JSON 后面补一句说明，直接 parse 会整条作废
+  const payload = parseJsonObject(text);
+  if (!payload) return invalid('模型未返回有效 JSON');
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.actions) || payload.actions.length > 2) {
     return invalid('需要零至两条行动');
   }

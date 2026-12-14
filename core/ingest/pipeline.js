@@ -13,6 +13,7 @@ const attachmentStore = require('../memory/attachment-store');
 const { describeAttachment } = require('../memory/attachment-describe');
 const { buildAttachments } = require('../capture/clipboard-media');
 const { loadConfig } = require('../lib/config');
+const { speakerResolver } = require('../lib/speaker');
 const { log } = require('../lib/log');
 
 const P = getPaths();
@@ -81,16 +82,40 @@ function storageKeyFor(target) {
   return group ? group.name : target.name;
 }
 
+// 归档前把「谁发的」算出来、和消息一起写进 is_owner。
+// 以前只在读的时候用昵称猜：猜不出来就变成「身份未确认」，建议回复常常因此写错视角。
+// 身份一旦入库，之后读库就是确定的；本人昵称补配后，也只需重扫历史即可修正。
+function stampIdentity(msgs, t, cfg) {
+  const list = Array.isArray(msgs) ? msgs : [];
+  const self = Array.isArray(cfg && cfg.selfNicknames) ? cfg.selfNicknames : [];
+  const resolve = speakerResolver(self, [t.name, t.remark]);
+  const members = new Set((t.members || []).map((name) => String(name || '').trim()).filter(Boolean));
+  const senders = new Set(list.map((message) => String((message && (message.name || message.sender)) || '').trim()).filter(Boolean));
+  // 私聊只有两个人：除了联系人，另一个说话的就是用户本人。
+  // 这样即使没配本人昵称，也不会把「你」发的消息标成身份未确认。
+  const privateTwoParty = t.kind === 'contact' && senders.size > 0 && senders.size <= 2;
+  return list.map((message) => {
+    if (!message || typeof message !== 'object') return message;
+    if (typeof message.isOwner === 'boolean') return message;
+    const sender = String(message.name || message.sender || '').trim();
+    let owner = resolve({ sender });
+    // 群聊：发言人明确在本批成员里 → 不是用户本人
+    if (owner === null && t.kind === 'group' && sender && members.has(sender)) owner = false;
+    if (owner === null && privateTwoParty && sender) owner = true;
+    return owner === null ? message : { ...message, isOwner: owner };
+  });
+}
+
 // 通道实时入站：去重归档；opts.unread 用于把通道消息计入顶部未读数
 function ingestMessages(msgs, target, opts = {}) {
   const t = normalizeTarget(target);
   const key = storageKeyFor(t) || 'inbox';
-  const count = chatDb.ingestMessages(key, msgs, { kind: t.kind === 'group' ? 'group' : 'contact', remark: t.remark });
+  const cfg = opts.config || loadConfig();
+  const stamped = stampIdentity(msgs, t, cfg);
+  const count = chatDb.ingestMessages(key, stamped, { kind: t.kind === 'group' ? 'group' : 'contact', remark: t.remark });
   if (count && t.kind === 'group' && t.members.length) chatDb.linkGroupMembers(key, t.members);
-  const added = count ? msgs : [];
   if (count) {
-    for (const m of msgs) {
-      // 语音消息进入待回填队列
+    for (const m of stamped) {
       if (m.type === '语音') voice.enqueue(key, m);
     }
     if (opts.unread) increment(count);
@@ -158,10 +183,11 @@ async function ingestCapturedBatch(msgs, target, { media = null, allMsgs = null,
     prepared = result.messages;
     notes = result.notes;
   }
-  const count = chatDb.ingestMessages(key, prepared, { kind: t.kind === 'group' ? 'group' : 'contact', remark: t.remark });
+  const stamped = stampIdentity(prepared, t, cfg);
+  const count = chatDb.ingestMessages(key, stamped, { kind: t.kind === 'group' ? 'group' : 'contact', remark: t.remark });
   if (count) {
     if (t.kind === 'group' && t.members.length) chatDb.linkGroupMembers(key, t.members);
-    for (const m of msgs) {
+    for (const m of stamped) {
       if (m.type === '语音') voice.enqueue(key, m);
     }
   }

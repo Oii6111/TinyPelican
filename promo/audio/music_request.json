@@ -1,0 +1,18 @@
+{
+  "requests": [
+    {
+      "prompt": "温暖、克制的品牌宣传片配乐，纯器乐，无人声。钢琴与柔和弦乐铺底，轻盈的电子节拍，中速约 100 BPM，情绪从安静好奇逐渐走向明亮笃定，适合科技产品广告，结尾干净收束。",
+      "format": "mp3",
+      "sample_rate": 44100,
+      "bitrate": 256000,
+      "output_file": "music_a.mp3"
+    },
+    {
+      "prompt": "Warm minimal brand film underscore, instrumental only, no vocals. Soft felt piano motif, airy pads, light pulse, gentle build, hopeful and calm, around 96 BPM, clean ending, modern tech product commercial.",
+      "format": "mp3",
+      "sample_rate": 44100,
+      "bitrate": 256000,
+      "output_file": "music_b.mp3"
+    }
+  ]
+}

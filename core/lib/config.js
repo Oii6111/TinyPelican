@@ -80,6 +80,11 @@ const DEFAULTS = {
     retries: 2,
     smallModel: ''
   },
+  memory: {
+    // 画像分片并行度。分片只做「抽取证据 → 候选结论」，互不依赖，可以并发跑；
+    // 官方并发额度很高，这里只是别把队列一次挤爆，实际分片数通常远小于它。
+    profileConcurrency: 8
+  },
   agent: {
     reply: {
       enabled: true,
@@ -122,7 +127,10 @@ const DEFAULTS = {
       maxHistoryMessages: 24,
       expireSeconds: 300,
       maxOptionChars: 120,
-      timeoutMs: 30000
+      timeoutMs: 30000,
+      // 深度思考是否走「每个联系人一个 DSH 会话」（首轮注入规则，之后只追加新聊天）。
+      // 关掉就退回直连模型；会话不可用时本来就会自动回退。
+      agentSession: true
     }
   },
   heartbeat: {

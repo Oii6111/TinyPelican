@@ -340,7 +340,25 @@ function messages(name, query = '', limit = 200, hotOnly = false, before = '', b
 
 function resolveMemberSpeaker(member, config = require('../lib/config').loadConfig()) {
   const aliases = db.prepare('SELECT name FROM member_name_history WHERE member_id=?').all(member.id);
-  return speakerResolver(config.selfNicknames || [], [member.name, member.remark, member.platformId, ...aliases.map(row => row.name)]);
+  const contacts = [member.name, member.remark, member.platformId, ...aliases.map(row => row.name)];
+  const resolve = speakerResolver(config.selfNicknames || [], contacts);
+  if (member.kind === 'group') return resolve;
+  // 私聊只有两个人：发送者不是联系人（含历史别名）的，就是用户本人。
+  // 先确认这个联系人的发言者不超过两人，避免把转发/引用里的第三个人也当成用户。
+  let senders = 0;
+  try {
+    const row = db.prepare('SELECT COUNT(*) AS n FROM (SELECT sender FROM message WHERE member_id=? GROUP BY sender LIMIT 3)').get(member.id);
+    senders = Number(row && row.n) || 0;
+  } catch { senders = 0; }
+  if (senders < 1 || senders > 2) return resolve;
+  const known = new Set(contacts.map((name) => String(name || '').normalize('NFKC').trim()).filter(Boolean));
+  return (message) => {
+    const owner = resolve(message);
+    if (owner !== null) return owner;
+    const sender = String((message && (message.sender || message.name)) || '').normalize('NFKC').trim();
+    if (!sender || sender === '未标注' || known.has(sender)) return owner;
+    return true;
+  };
 }
 
 function messageIdentity({ is_owner, source, ...message }, resolve) {
@@ -578,13 +596,13 @@ function searchMessages(query, { contact = '', limit = 50, config = require('../
   const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
   const cutoff = Date.now() - archive.RETENTION_DAYS * 86400000;
   const resolvers = new Map();
-  function identify({ memberId, platformId, remark, ...row }) {
+  function identify({ memberId, platformId, remark, kind, ...row }) {
     if (!resolvers.has(memberId)) {
-      resolvers.set(memberId, resolveMemberSpeaker({ id: memberId, name: row.contact, platformId, remark }, config));
+      resolvers.set(memberId, resolveMemberSpeaker({ id: memberId, name: row.contact, platformId, remark, kind }, config));
     }
     return messageIdentity(row, resolvers.get(memberId));
   }
-  const fields = 'member.id AS memberId, member.platform_id AS platformId, member.remark, member.name AS contact, message.sender AS name, message.is_owner, message.source, message.ts, message.type, message.content';
+  const fields = 'member.id AS memberId, member.platform_id AS platformId, member.remark, member.kind, member.name AS contact, message.sender AS name, message.is_owner, message.source, message.ts, message.type, message.content';
   try {
     const indexed = db.prepare(`SELECT ${fields}
       FROM message_fts JOIN message ON message.id=message_fts.rowid JOIN member ON member.id=message.member_id

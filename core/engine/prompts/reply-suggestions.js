@@ -22,8 +22,63 @@ function messageText(m) {
   return type && type !== 'text' ? `[${type}]` : '';
 }
 
+// ── 时间 ────────────────────────────────────────────────────────────────
+// 没有时间，模型只能靠猜「她多久前说的」——这是建议回复「不接时」的根因之一。
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const TS_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/;
+
+function parseTs(ts) {
+  if (ts instanceof Date) return Number.isNaN(ts.getTime()) ? null : ts;
+  if (typeof ts === 'number') {
+    const fromNumber = new Date(ts);
+    return Number.isNaN(fromNumber.getTime()) ? null : fromNumber;
+  }
+  const text = String(ts || '').trim();
+  if (!text) return null;
+  const m = text.match(TS_RE);
+  if (m) {
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 0), Number(m[5] || 0));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(text);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+// 短标签：同年只给「月-日 时:分」，跨年带年份
+function stampLabel(ts, now = Date.now()) {
+  const d = parseTs(ts);
+  if (!d) return '';
+  const base = new Date(now);
+  const ymd = d.getFullYear() === base.getFullYear()
+    ? `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${ymd} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// 相对时间：让模型知道「隔了多久」，而不是只看顺序
+function ageLabel(ts, now = Date.now()) {
+  const d = parseTs(ts);
+  if (!d) return '';
+  const diff = Math.max(0, Number(now) - d.getTime());
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  if (days < 365) return `${Math.floor(days / 30)} 个月前`;
+  return `${Math.floor(days / 365)} 年前`;
+}
+
+function clockLine(now = Date.now()) {
+  const d = new Date(now);
+  return `当前时间：${stampLabel(now, now)}（${WEEKDAYS[d.getDay()]}），判断每条消息的时效以它为准`;
+}
+
 // max = 保留最近多少条；selfNames = 用户自己的昵称（含 selfNicknames）
-function formatHistory(messages, { max = 24, selfNames = [], contactNames = [] } = {}) {
+// 每行都带时间戳：判断「她三天前说的」还是「刚发的」全靠它。
+function formatHistory(messages, { max = 24, selfNames = [], contactNames = [], now = Date.now() } = {}) {
   const resolve = speakerResolver(selfNames, contactNames);
   const rows = [];
   for (const m of (messages || []).slice(-max)) {
@@ -32,7 +87,8 @@ function formatHistory(messages, { max = 24, selfNames = [], contactNames = [] }
     const name = speakerOf(m);
     const owner = resolve(m);
     const who = owner === true ? '你' : owner === false ? '对方' : '身份未确认 ' + name;
-    rows.push(`${who}：${text}`);
+    const stamp = stampLabel(m && (m.ts || m.timestamp), now);
+    rows.push(`${stamp ? '[' + stamp + '] ' : ''}${who}：${text}`);
   }
   return rows.join('\n');
 }
@@ -56,14 +112,15 @@ function formatUserPersona(userPersona, maxChars = 2000) {
 }
 
 function normalizeLatest(latestMessage) {
-  if (!latestMessage) return { text: '', speaker: '', isSelf: null };
+  if (!latestMessage) return { text: '', speaker: '', isSelf: null, timestamp: '' };
   if (typeof latestMessage === 'string') {
-    return { text: String(latestMessage || '').trim(), speaker: '', isSelf: null };
+    return { text: String(latestMessage || '').trim(), speaker: '', isSelf: null, timestamp: '' };
   }
   return {
     text: String(latestMessage.text || '').trim(),
     speaker: String(latestMessage.speaker || '').trim(),
-    isSelf: latestMessage.isSelf ?? null
+    isSelf: latestMessage.isSelf ?? null,
+    timestamp: String(latestMessage.timestamp || latestMessage.ts || '').trim()
   };
 }
 
@@ -83,21 +140,26 @@ function buildContextLines({
   chatSummary = {},
   topicDirection = 'history',
   profileGaps = [],
-  searchSources = []
+  searchSources = [],
+  identityUnknown = 0,
+  now = Date.now()
 }) {
   const selfNames = (Array.isArray(selfNicknames) ? selfNicknames : [selfNicknames])
     .map((n) => String(n || '').trim())
     .filter(Boolean);
   const knownViewpoint = selfNames.length > 0;
 
-  const historyText = formatHistory(history, { max: 24, selfNames, contactNames: [contact, remark] });
-  const olderText = formatHistory(olderConversationContext, { max: 8, selfNames, contactNames: [contact, remark] });
+  const historyText = formatHistory(history, { max: 24, selfNames, contactNames: [contact, remark], now });
+  const olderText = formatHistory(olderConversationContext, { max: 8, selfNames, contactNames: [contact, remark], now });
   const profileText = filterProfile(profile);
   const personaText = deep ? formatUserPersona(userPersona, 12000) : '';
 
   const latest = normalizeLatest(latestMessage);
   const latestText = latest.text || '（无）';
   const latestRole = latest.isSelf === true ? '你（用户）' : latest.isSelf === false ? '对方（联系人）' : '身份未确认的发送者';
+  const latestStamp = latest.timestamp
+    ? `，发送于 ${stampLabel(latest.timestamp, now)}（${ageLabel(latest.timestamp, now)}）`
+    : '';
 
   const newTopic = mode === 'new_topic';
   const lines = [
@@ -124,16 +186,20 @@ function buildContextLines({
     `联系人备注（通常是用户给联系人设置的称呼，供判断语境使用）：${remark || '（无）'}`
   ];
   if (socialGoal) lines.push(`社交目标：${socialGoal}`);
+  lines.push('', clockLine(now));
   lines.push(
     '',
     '联系人画像：',
     profileText || '（无）',
     '',
-    '最近聊天（按时间正序；以逐条发送者角色为准，身份未确认的发言仅作上下文）：',
+    '最近聊天（按时间正序；每条前面的方括号是发送时间；以逐条发送者角色为准，身份未确认的发言仅作上下文）：',
     historyText || '（无）'
   );
   if (olderText) {
-    lines.push('', '更早的相关聊天片段：', olderText);
+    lines.push('', '更早的相关聊天片段（时间可能较早，引用前先看方括号里的时间，不要当成最近聊天）：', olderText);
+  }
+  if (Number(identityUnknown) > 0) {
+    lines.push('', `（这段聊天里有 ${Number(identityUnknown)} 条发送者无法确认：只能当上下文，不要把这些内容当成联系人说的话。）`);
   }
   if (deep) {
     lines.push('', '【思考模式】先核对事实与说话人，结合关系阶段、用户目的和边界，比较不同切入点的适合程度，再输出自然简短的成品。不要展示推理过程，不靠增加消息长度体现深度。');
@@ -141,9 +207,12 @@ function buildContextLines({
   }
   lines.push(
     '',
-    `最近一条消息（来自${latestRole}${latest.speaker ? ` ${latest.speaker}` : ''}）：`,
+    `最近一条消息（来自${latestRole}${latest.speaker ? ` ${latest.speaker}` : ''}${latestStamp}）：`,
     latestText
   );
+  if (latest.isSelf === null && latestText !== '（无）') {
+    lines.push('（这一条的发送者无法确认：不要假定是对方发的，也不要假定是用户发的。）');
+  }
 
   if (newTopic) {
     lines.push(
@@ -221,8 +290,9 @@ function buildReplySuggestionsPrompt({
     `4. 每条消息尽量短（不超过 ${maxMessageChars} 个字），口语化，像真人微信聊天。`,
     '5. 不要解释、不要用 Markdown、不要堆砌 emoji；每条 messages 都必须本身就是可直接发送的微信消息。',
     '6. 不要替用户做无法确认的承诺，不要编造事实。',
-    `7. 全部建议都必须能由用户本人直接发给联系人「${contact}」；视角错了就重写。`,
-    '8. 只输出合法 JSON 数组。',
+    '7. 全部建议都必须能由用户本人直接发给联系人「' + contact + '」；视角错了就重写。',
+    '8. 贴合时间：先用每条前面的时间判断隔了多久。如果最近一条消息距今很久（比如超过几小时），用自然的方式承接时间差，不要写成像刚看到一样；如果最近一条是用户自己发的，就写用户接着往下说的话，不要当作对方刚发来。也不要主动编造「等你一天了」这类时间承诺。',
+    '9. 只输出合法 JSON 数组。',
     '',
     '输出格式（必须使用双引号；messages 是这一组按顺序发送的消息）：',
     '[',
@@ -282,4 +352,4 @@ function buildReplyFollowUpPrompt({
   return lines.join('\n');
 }
 
-module.exports = { buildReplySuggestionsPrompt, buildReplyFollowUpPrompt, speakerOf };
+module.exports = { buildReplySuggestionsPrompt, buildReplyFollowUpPrompt, speakerOf, formatHistory, stampLabel, ageLabel, clockLine };

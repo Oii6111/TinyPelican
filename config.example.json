@@ -109,7 +109,8 @@
       "maxHistoryMessages": 24,
       "expireSeconds": 300,
       "maxOptionChars": 120,
-      "timeoutMs": 30000
+      "timeoutMs": 30000,
+      "agentSession": true
     }
   },
   "heartbeat": {

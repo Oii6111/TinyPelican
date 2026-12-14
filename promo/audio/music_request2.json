@@ -1,0 +1,25 @@
+{
+  "requests": [
+    {
+      "prompt": "约 90 秒的品牌宣传片配乐，纯器乐，无人声无歌词。温暖钢琴主题加柔和弦乐与轻盈电子脉冲，约 100 BPM，前段安静铺垫，中段逐渐展开，结尾明亮收束。",
+      "format": "mp3",
+      "sample_rate": 44100,
+      "bitrate": 256000,
+      "output_file": "music_c.mp3"
+    },
+    {
+      "prompt": "90-second brand film score, instrumental only, no vocals, no choir. Felt piano motif with warm strings and soft electronic pulse, 100 BPM, slow build from intimate to uplifting, clean resolved ending.",
+      "format": "mp3",
+      "sample_rate": 44100,
+      "bitrate": 256000,
+      "output_file": "music_d.mp3"
+    },
+    {
+      "prompt": "纯音乐，钢琴与弦乐为主的温暖品牌广告配乐，时长约一分半，无人声无歌词，节奏平稳，适合旁白配音，结尾渐强后干净收尾。",
+      "format": "mp3",
+      "sample_rate": 44100,
+      "bitrate": 256000,
+      "output_file": "music_e.mp3"
+    }
+  ]
+}
